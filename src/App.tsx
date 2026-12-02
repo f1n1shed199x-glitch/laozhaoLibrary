@@ -1,24 +1,39 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Activity,
+  BookMarked,
   BookOpen,
+  FileUp,
   Search,
 } from 'lucide-react';
 import { BookDetailWorkspace } from './components/BookDetailWorkspace';
 import { DiagnosticPanel } from './components/DiagnosticPanel';
+import { LibraryShelfView } from './components/LibraryShelfView';
+import { LocalBookDetailView } from './components/LocalBookDetailView';
+import { LocalImportModal } from './components/LocalImportModal';
+import { NlcSearchWorkspace } from './components/NlcSearchWorkspace';
 import { PageContentViewer } from './components/PageContentViewer';
 import { SearchResultsList } from './components/SearchResultsList';
+import type {
+  LibraryStorageStats,
+  LocalBookRecord,
+} from './library/types';
 import {
   checkFunctionsHealth,
   fetchWikisourcePage,
   searchWikisource,
   WikisourceClientError,
 } from './services/wikisourceClient';
+import { NLC_PROVIDER_ID } from './sources/nlcProvider';
 import {
   DEFAULT_BOOK_SOURCE_ID,
   getBookSource,
   getBookSources,
 } from './sources/registry';
+import {
+  getLibraryStorageStats,
+  listBooks,
+} from './storage/libraryDb';
 import type {
   DetailedApiError,
   DiagnosticReport,
@@ -28,7 +43,7 @@ import type {
   WikisourceSearchResult,
 } from './types/wikisource';
 
-type ActiveTab = 'catalog' | 'diagnostics';
+type ActiveTab = 'shelf' | 'catalog' | 'diagnostics';
 
 const DEFAULT_TEST_KEYWORD = '红楼梦';
 const QUICK_KEYWORDS = ['红楼梦', '论语', '史记', '红楼梦考证'];
@@ -87,14 +102,23 @@ function toDetailedError(err: unknown): DetailedApiError {
 }
 
 export default function App() {
-  // Phase 2 default tab: Book Source Search, Chapter Parsing & Structured Output
-  const [activeTab, setActiveTab] = useState<ActiveTab>('catalog');
+  const [activeTab, setActiveTab] = useState<ActiveTab>('shelf');
   const [activeSourceId, setActiveSourceId] = useState(DEFAULT_BOOK_SOURCE_ID);
 
   const availableSources = getBookSources();
   const activeConnector = getBookSource(activeSourceId);
 
-  // Phase 2 Book Search & Structured Book Parsing state
+  // Phase 3: Persistent Local IndexedDB Bookshelf state
+  const [localBooks, setLocalBooks] = useState<LocalBookRecord[]>([]);
+  const [storageStats, setStorageStats] = useState<LibraryStorageStats | null>(
+    null,
+  );
+  const [shelfLoading, setShelfLoading] = useState(true);
+  const [selectedLocalBook, setSelectedLocalBook] =
+    useState<LocalBookRecord | null>(null);
+  const [importModalOpen, setImportModalOpen] = useState(false);
+
+  // Phase 2: Book Search & Structured Book Parsing state
   const [searchInput, setSearchInput] = useState(DEFAULT_TEST_KEYWORD);
   const [searchLoading, setSearchLoading] = useState(false);
   const [searchError, setSearchError] = useState<DetailedApiError | null>(null);
@@ -108,7 +132,7 @@ export default function App() {
     useState<WikisourceBookResponse | null>(null);
   const [mobileDetailOpen, setMobileDetailOpen] = useState(false);
 
-  // Phase 1 Diagnostics state (preserved & fully functional)
+  // Phase 1: Diagnostics state
   const [diagKeyword, setDiagKeyword] = useState(DEFAULT_TEST_KEYWORD);
   const [diagRunning, setDiagRunning] = useState(false);
   const [diagReport, setDiagReport] = useState<DiagnosticReport>(createInitialReport);
@@ -125,13 +149,49 @@ export default function App() {
   const diagAbortRef = useRef<AbortController | null>(null);
   const searchAbortRef = useRef<AbortController | null>(null);
 
+  const refreshLocalLibrary = useCallback(async () => {
+    try {
+      const [books, stats] = await Promise.all([
+        listBooks(),
+        getLibraryStorageStats(),
+      ]);
+      setLocalBooks(books);
+      setStorageStats(stats);
+    } catch {
+      // Keep UI resilient if IndexedDB is unavailable in restricted mode
+    } finally {
+      setShelfLoading(false);
+    }
+  }, []);
+
   useEffect(() => {
+    void refreshLocalLibrary();
     return () => {
       bookAbortRef.current?.abort();
       diagPageAbortRef.current?.abort();
       diagAbortRef.current?.abort();
       searchAbortRef.current?.abort();
     };
+  }, [refreshLocalLibrary]);
+
+  const handleBookImportedOrUpdated = useCallback(
+    (saved: LocalBookRecord) => {
+      setLocalBooks((prev) => {
+        const exists = prev.some((b) => b.id === saved.id);
+        return exists
+          ? prev.map((b) => (b.id === saved.id ? saved : b))
+          : [saved, ...prev];
+      });
+      setSelectedLocalBook((prev) => (prev?.id === saved.id ? saved : prev));
+      void getLibraryStorageStats().then(setStorageStats).catch(() => {});
+    },
+    [],
+  );
+
+  const handleBookDeleted = useCallback((bookId: string) => {
+    setLocalBooks((prev) => prev.filter((b) => b.id !== bookId));
+    setSelectedLocalBook((prev) => (prev?.id === bookId ? null : prev));
+    void getLibraryStorageStats().then(setStorageStats).catch(() => {});
   }, []);
 
   // Phase 2: Search books through extensible BookSourceConnector
@@ -431,6 +491,15 @@ export default function App() {
     [diagKeyword, diagReport.searchResponse?.query],
   );
 
+  const pageTitle =
+    activeTab === 'shelf'
+      ? selectedLocalBook
+        ? `书籍详情 · ${selectedLocalBook.title}`
+        : '我的本地书架'
+      : activeTab === 'catalog'
+        ? '书源检索与章节解析'
+        : '网络连接诊断';
+
   return (
     <div className="min-h-screen bg-[#FAF8F4] text-[#1C1917] flex flex-col lg:flex-row">
       {/* Desktop Left Sidebar */}
@@ -447,6 +516,27 @@ export default function App() {
         <nav aria-label="主导航" className="p-3 space-y-1 flex-1">
           <button
             type="button"
+            onClick={() => {
+              setActiveTab('shelf');
+              setSelectedLocalBook(null);
+            }}
+            className={`w-full flex items-center justify-between gap-2 px-3.5 min-h-[42px] text-sm font-medium rounded-md transition-colors whitespace-nowrap ${
+              activeTab === 'shelf'
+                ? 'bg-white text-[#1E3A5F] border border-[#E6E1D8]'
+                : 'text-[#57534E] hover:text-[#1C1917] hover:bg-[#EFECE6]/70'
+            }`}
+          >
+            <span className="inline-flex items-center gap-2.5">
+              <BookMarked className="w-4 h-4 shrink-0" aria-hidden="true" />
+              <span>我的书架</span>
+            </span>
+            <span className="text-xs font-mono tabular-nums text-[#78716C]">
+              {localBooks.length}
+            </span>
+          </button>
+
+          <button
+            type="button"
             onClick={() => setActiveTab('catalog')}
             className={`w-full flex items-center gap-2.5 px-3.5 min-h-[42px] text-sm font-medium rounded-md transition-colors whitespace-nowrap ${
               activeTab === 'catalog'
@@ -455,7 +545,7 @@ export default function App() {
             }`}
           >
             <Search className="w-4 h-4 shrink-0" aria-hidden="true" />
-            <span>书源检索与解析</span>
+            <span>书源检索</span>
           </button>
 
           <button
@@ -473,9 +563,9 @@ export default function App() {
         </nav>
 
         <div className="p-5 border-t border-[#E6E1D8] space-y-1.5 text-xs text-[#78716C] leading-relaxed">
-          <p className="font-medium text-[#44403C]">当前阶段：阶段二</p>
+          <p className="font-medium text-[#44403C]">已接入书源</p>
           <p>
-            聚焦维基文库书目检索、多页章节整理与结构化正文输出。确认解析准确后，再进入本地书架与阅读器界面开发。
+            中文维基文库（公开域正文）、中国国家图书馆（公开书目与馆藏）及本地 EPUB / TXT 导入。数据仅保存在本机浏览器。
           </p>
         </div>
       </aside>
@@ -490,53 +580,107 @@ export default function App() {
               aria-hidden="true"
             />
             <h1 className="font-serif text-base sm:text-lg font-semibold text-[#1C1917] truncate">
-              {activeTab === 'catalog'
-                ? '书籍检索、章节整理与结构化输出'
-                : '网络连接诊断'}
+              {pageTitle}
             </h1>
           </div>
 
           <button
             type="button"
-            disabled={diagRunning}
-            onClick={() => {
-              setActiveTab('diagnostics');
-              void runConnectionDiagnostics();
-            }}
-            className="inline-flex items-center gap-1.5 px-3.5 min-h-[38px] text-xs font-medium text-white bg-[#1E3A5F] hover:bg-[#162C49] disabled:opacity-60 rounded-md transition-colors whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1E3A5F]"
+            onClick={() => setImportModalOpen(true)}
+            className="inline-flex items-center gap-1.5 px-3.5 min-h-[38px] text-xs font-medium text-white bg-[#1E3A5F] hover:bg-[#162C49] rounded-md transition-colors whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1E3A5F]"
           >
-            <span>{diagRunning ? '检测中…' : '测试维基文库连接'}</span>
+            <FileUp className="w-3.5 h-3.5" aria-hidden="true" />
+            <span>导入 EPUB / TXT</span>
           </button>
         </header>
 
         <main className="flex-1 w-full max-w-[1400px] mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
-          {activeTab === 'catalog' ? (
+          {activeTab === 'shelf' ? (
+            selectedLocalBook ? (
+              <LocalBookDetailView
+                book={selectedLocalBook}
+                onBack={() => setSelectedLocalBook(null)}
+                onBookUpdated={handleBookImportedOrUpdated}
+                onBookDeleted={handleBookDeleted}
+              />
+            ) : (
+              <LibraryShelfView
+                books={localBooks}
+                stats={storageStats}
+                loading={shelfLoading}
+                onSelectBook={(book) => setSelectedLocalBook(book)}
+                onOpenImportModal={() => setImportModalOpen(true)}
+                onGoToCatalog={() => setActiveTab('catalog')}
+              />
+            )
+          ) : activeTab === 'catalog' ? (
             <div className="space-y-6">
+              {/* Top Independent Provider Switcher (Wikisource vs National Library of China) */}
+              <div
+                role="tablist"
+                aria-label="选择图书资源平台"
+                className="flex flex-wrap items-center justify-between gap-3 bg-white border border-[#E6E1D8] rounded-lg px-5 py-3.5"
+              >
+                <div className="flex flex-wrap items-center gap-2 text-xs text-[#57534E]">
+                  <span className="font-medium text-[#1C1917]">检索平台：</span>
+                  <div className="inline-flex flex-wrap items-center gap-1.5">
+                    {availableSources.map((src) => (
+                      <button
+                        key={src.id}
+                        type="button"
+                        role="tab"
+                        aria-selected={activeSourceId === src.id}
+                        onClick={() => setActiveSourceId(src.id)}
+                        className={`px-3 min-h-[36px] text-xs font-medium rounded-md transition-colors whitespace-nowrap ${
+                          activeSourceId === src.id
+                            ? 'bg-[#1E3A5F] text-white'
+                            : 'bg-[#F5F2EB] text-[#44403C] hover:bg-[#EAE5DA] hover:text-[#1C1917]'
+                        }`}
+                      >
+                        {src.name}
+                      </button>
+                    ))}
+                    <button
+                      type="button"
+                      role="tab"
+                      aria-selected={activeSourceId === NLC_PROVIDER_ID}
+                      onClick={() => setActiveSourceId(NLC_PROVIDER_ID)}
+                      className={`px-3 min-h-[36px] text-xs font-medium rounded-md transition-colors whitespace-nowrap ${
+                        activeSourceId === NLC_PROVIDER_ID
+                          ? 'bg-[#1E3A5F] text-white'
+                          : 'bg-[#F5F2EB] text-[#44403C] hover:bg-[#EAE5DA] hover:text-[#1C1917]'
+                      }`}
+                    >
+                      中国国家图书馆
+                    </button>
+                  </div>
+                </div>
+                <span className="text-xs text-[#78716C]">
+                  {activeSourceId === NLC_PROVIDER_ID
+                    ? '独立国图书目 Provider · 公开馆藏与访问权限识别'
+                    : `${activeConnector.domain} · 公开域文本与章节解析`}
+                </span>
+              </div>
+
+              {activeSourceId === NLC_PROVIDER_ID ? (
+                <NlcSearchWorkspace
+                  onSavedToShelf={handleBookImportedOrUpdated}
+                  onOpenLocalBook={(savedBook) => {
+                    setSelectedLocalBook(savedBook);
+                    setActiveTab('shelf');
+                  }}
+                />
+              ) : (
+                <>
               {/* Search & Source Selector Card */}
               <section
                 aria-label="书源检索栏"
                 className="bg-white border border-[#E6E1D8] rounded-lg p-5 space-y-4"
               >
                 <div className="flex flex-wrap items-center justify-between gap-3">
-                  <div className="flex flex-wrap items-center gap-2 text-xs text-[#57534E]">
-                    <span>当前书源：</span>
-                    <div className="inline-flex items-center gap-1">
-                      {availableSources.map((src) => (
-                        <button
-                          key={src.id}
-                          type="button"
-                          onClick={() => setActiveSourceId(src.id)}
-                          className={`px-2.5 py-1 text-xs font-medium rounded transition-colors whitespace-nowrap ${
-                            src.id === activeConnector.id
-                              ? 'bg-[#1E3A5F] text-white'
-                              : 'bg-[#F5F2EB] text-[#44403C] hover:bg-[#EAE5DA]'
-                          }`}
-                        >
-                          {src.name}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
+                  <span className="text-sm font-semibold text-[#1C1917]">
+                    {activeConnector.name} · 书目与多页章节解析
+                  </span>
                   <span className="text-xs font-mono text-[#78716C]">
                     {activeConnector.domain} · 公开域文本代理
                   </span>
@@ -599,7 +743,7 @@ export default function App() {
                       书目检索结果
                     </h2>
                     <span className="text-xs text-[#78716C]">
-                      选择条目解析整书与章节
+                      选择条目解析并导入书架
                     </span>
                   </div>
                   <SearchResultsList
@@ -617,7 +761,7 @@ export default function App() {
                     }
                     actionLabel="解析书籍"
                     activeActionLabel="当前解析"
-                    emptyPrompt="输入关键词（例如点击上方「红楼梦」「论语」「史记」）检索中文维基文库，选择结果后将自动解析作者、目录与多页章节。"
+                    emptyPrompt="输入关键词（例如点击上方「红楼梦」「论语」「史记」）检索中文维基文库，解析后可直接导入到本地书架。"
                   />
                 </div>
 
@@ -630,7 +774,7 @@ export default function App() {
                 >
                   <div className="flex items-center justify-between mb-3">
                     <h2 className="text-sm font-semibold text-[#1C1917]">
-                      书籍结构解析与章节输出
+                      书籍结构解析与书架导入
                     </h2>
                     {selectedBookTitle && (
                       <span className="text-xs font-mono text-[#78716C] truncate max-w-[65%]">
@@ -653,9 +797,17 @@ export default function App() {
                       }
                     }}
                     onBackMobile={() => setMobileDetailOpen(false)}
+                    onSavedToShelf={handleBookImportedOrUpdated}
+                    onOpenLocalBook={(savedBook) => {
+                      setMobileDetailOpen(false);
+                      setSelectedLocalBook(savedBook);
+                      setActiveTab('shelf');
+                    }}
                   />
                 </div>
               </div>
+                </>
+              )}
             </div>
           ) : (
             <>
@@ -724,11 +876,38 @@ export default function App() {
         </main>
       </div>
 
+      {/* Local EPUB / TXT Import Modal */}
+      <LocalImportModal
+        open={importModalOpen}
+        onClose={() => setImportModalOpen(false)}
+        onImported={(saved) => {
+          handleBookImportedOrUpdated(saved);
+          setSelectedLocalBook(saved);
+          setActiveTab('shelf');
+        }}
+      />
+
       {/* Mobile Compact Bottom Navigation */}
       <nav
         aria-label="移动端底部导航"
-        className="lg:hidden fixed bottom-0 inset-x-0 z-40 h-14 bg-white border-t border-[#E6E1D8] grid grid-cols-2"
+        className="lg:hidden fixed bottom-0 inset-x-0 z-40 h-14 bg-white border-t border-[#E6E1D8] grid grid-cols-3"
       >
+        <button
+          type="button"
+          onClick={() => {
+            setMobileDetailOpen(false);
+            setMobileDiagReaderOpen(false);
+            setSelectedLocalBook(null);
+            setActiveTab('shelf');
+          }}
+          className={`flex flex-col items-center justify-center gap-0.5 text-xs font-medium transition-colors ${
+            activeTab === 'shelf' ? 'text-[#1E3A5F]' : 'text-[#78716C]'
+          }`}
+        >
+          <BookMarked className="w-4 h-4" aria-hidden="true" />
+          <span>书架</span>
+        </button>
+
         <button
           type="button"
           onClick={() => {
@@ -741,7 +920,7 @@ export default function App() {
           }`}
         >
           <Search className="w-4 h-4" aria-hidden="true" />
-          <span>检索与解析</span>
+          <span>书源</span>
         </button>
 
         <button
@@ -756,7 +935,7 @@ export default function App() {
           }`}
         >
           <Activity className="w-4 h-4" aria-hidden="true" />
-          <span>网络诊断</span>
+          <span>诊断</span>
         </button>
       </nav>
     </div>

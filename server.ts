@@ -8,6 +8,10 @@ import {
   handleWikisourcePage,
   handleWikisourceSearch,
 } from './shared/wikisourceProxy.js';
+import {
+  handleNlcDetail,
+  handleNlcSearch,
+} from './shared/nlcProxy.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -72,6 +76,14 @@ async function startServer() {
 
   app.all('/api/wikisource/page', (req, res) => {
     void bridgeWebHandler(req, res, handleWikisourcePage);
+  });
+
+  app.all('/api/nlc/search', (req, res) => {
+    void bridgeWebHandler(req, res, handleNlcSearch);
+  });
+
+  app.all('/api/nlc/detail', (req, res) => {
+    void bridgeWebHandler(req, res, handleNlcDetail);
   });
 
   if (process.env.NODE_ENV !== 'production') {

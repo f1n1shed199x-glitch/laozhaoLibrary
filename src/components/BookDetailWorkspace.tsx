@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
   ArrowLeft,
+  BookMarked,
   BookOpen,
   Check,
   ChevronLeft,
@@ -18,10 +19,22 @@ import {
   Square,
 } from 'lucide-react';
 import {
+  DEFAULT_BOOK_CATEGORIES,
+  type LocalBookRecord,
+} from '../library/types';
+import {
+  buildWikisourceSavePackage,
+  inferCategoryFromWikisource,
+} from '../library/wikisourceImporter';
+import {
   isSafeWikisourceUrl,
   WikisourceClientError,
 } from '../services/wikisourceClient';
 import type { BookSourceConnector } from '../sources/types';
+import {
+  findBookBySourceBookId,
+  saveBookPackage,
+} from '../storage/libraryDb';
 import type {
   BookStructureType,
   DetailedApiError,
@@ -40,6 +53,8 @@ interface BookDetailWorkspaceProps {
   onSelectBookTitle: (title: string) => void;
   onRetryBook: () => void;
   onBackMobile?: () => void;
+  onSavedToShelf?: (saved: LocalBookRecord) => void;
+  onOpenLocalBook?: (book: LocalBookRecord) => void;
 }
 
 type InspectorTab = 'content' | 'structured';
@@ -91,6 +106,8 @@ export function BookDetailWorkspace({
   onSelectBookTitle,
   onRetryBook,
   onBackMobile,
+  onSavedToShelf,
+  onOpenLocalBook,
 }: BookDetailWorkspaceProps) {
   const [inspectorTab, setInspectorTab] = useState<InspectorTab>('content');
   const [chapterFilter, setChapterFilter] = useState('');
@@ -119,7 +136,77 @@ export function BookDetailWorkspace({
   const [includeBlocksInJson, setIncludeBlocksInJson] = useState(false);
   const [copiedJson, setCopiedJson] = useState(false);
 
+  // Phase 3: Save to IndexedDB local bookshelf state
+  const [existingLocalBook, setExistingLocalBook] =
+    useState<LocalBookRecord | null>(null);
+  const [importCategory, setImportCategory] = useState<string>('古典文学');
+  const [savingToShelf, setSavingToShelf] = useState(false);
+  const [saveNotice, setSaveNotice] = useState<string | null>(null);
+  const [saveError, setSaveError] = useState<string | null>(null);
+
   const book = bookResponse?.book ?? null;
+
+  useEffect(() => {
+    setSaveNotice(null);
+    setSaveError(null);
+    if (!book) {
+      setExistingLocalBook(null);
+      return;
+    }
+    setImportCategory(inferCategoryFromWikisource(book));
+    let cancelled = false;
+    void findBookBySourceBookId(book.id)
+      .then((found) => {
+        if (!cancelled) {
+          setExistingLocalBook(found);
+          if (found?.category) {
+            setImportCategory(found.category);
+          }
+        }
+      })
+      .catch(() => {
+        if (!cancelled) setExistingLocalBook(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [book?.id]);
+
+  const handleSaveToLocalShelf = useCallback(async () => {
+    if (!book || book.chapters.length === 0) return;
+    setSavingToShelf(true);
+    setSaveError(null);
+    setSaveNotice(null);
+    try {
+      const pkg = buildWikisourceSavePackage({
+        book,
+        loadedChapters,
+        category: importCategory,
+        existingBookId: existingLocalBook?.id ?? null,
+        existingImportedAt: existingLocalBook?.importedAt ?? null,
+      });
+      const saved = await saveBookPackage(pkg);
+      setExistingLocalBook(saved);
+      onSavedToShelf?.(saved);
+      setSaveNotice(
+        `已持久化保存到本地书架（含 ${saved.loadedChapterCount}/${saved.chapterCount} 章正文，约 ${saved.totalChars.toLocaleString('zh-CN')} 字）。`,
+      );
+    } catch (err) {
+      setSaveError(
+        err instanceof Error
+          ? `保存到本地 IndexedDB 失败：${err.message}`
+          : '保存到本地书架失败。',
+      );
+    } finally {
+      setSavingToShelf(false);
+    }
+  }, [
+    book,
+    existingLocalBook,
+    importCategory,
+    loadedChapters,
+    onSavedToShelf,
+  ]);
 
   const fetchSingleChapter = useCallback(
     async (
@@ -647,6 +734,76 @@ export function BookDetailWorkspace({
             解析耗时 {bookResponse.clientDurationMs} ms
           </span>
         </div>
+
+        {/* Phase 3: Save Wikisource Book into Local IndexedDB Bookshelf */}
+        {book.chapters.length > 0 && (
+          <div className="px-5 sm:px-6 py-3.5 border-t border-[#EFECE6] bg-white space-y-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex flex-wrap items-center gap-2 text-xs text-[#44403C]">
+                <label htmlFor="ws-import-category" className="text-[#78716C]">
+                  导入分类：
+                </label>
+                <select
+                  id="ws-import-category"
+                  value={importCategory}
+                  onChange={(e) => setImportCategory(e.target.value)}
+                  className="px-2.5 min-h-[34px] text-xs bg-[#FAF8F4] border border-[#DDD6CA] rounded text-[#1C1917] focus:outline-none focus:border-[#1E3A5F]"
+                >
+                  {DEFAULT_BOOK_CATEGORIES.map((cat) => (
+                    <option key={cat} value={cat}>
+                      {cat}
+                    </option>
+                  ))}
+                </select>
+                <span className="text-[#78716C] tabular-nums">
+                  当前将保存全部 {book.chapters.length} 章目录及已抓取的{' '}
+                  {loadedStats.loadedCount} 章正文（未抓取章节可在书架中随时补全）
+                </span>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
+                {existingLocalBook && onOpenLocalBook && (
+                  <button
+                    type="button"
+                    onClick={() => onOpenLocalBook(existingLocalBook)}
+                    className="inline-flex items-center gap-1.5 px-3 min-h-[38px] text-xs font-medium text-[#1E3A5F] bg-[#F3F6FA] hover:bg-[#E7EEF7] rounded-md transition-colors whitespace-nowrap"
+                  >
+                    <BookMarked className="w-3.5 h-3.5" aria-hidden="true" />
+                    <span>在书架中查看</span>
+                  </button>
+                )}
+                <button
+                  type="button"
+                  disabled={savingToShelf || batchRunning}
+                  onClick={() => void handleSaveToLocalShelf()}
+                  className="inline-flex items-center gap-1.5 px-4 min-h-[38px] text-xs font-medium text-white bg-[#1E3A5F] hover:bg-[#162C49] disabled:opacity-60 rounded-md transition-colors whitespace-nowrap"
+                >
+                  {savingToShelf ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
+                  ) : (
+                    <BookMarked className="w-3.5 h-3.5" aria-hidden="true" />
+                  )}
+                  <span>
+                    {savingToShelf
+                      ? '正在保存…'
+                      : existingLocalBook
+                        ? '同步更新到本地书架'
+                        : '导入到本地书架'}
+                  </span>
+                </button>
+              </div>
+            </div>
+
+            {saveNotice && (
+              <p className="text-xs text-[#15803D]">{saveNotice}</p>
+            )}
+            {saveError && (
+              <p className="text-xs text-[#991B1B]" role="alert">
+                {saveError}
+              </p>
+            )}
+          </div>
+        )}
       </section>
 
       {/* Edition Index Picker (e.g. 史記 版本页) */}
