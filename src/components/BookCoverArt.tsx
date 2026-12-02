@@ -25,7 +25,7 @@ const FORMAT_LABELS: Record<BookFormat, string> = {
   wikisource: '维基文库',
   epub: 'EPUB',
   txt: 'TXT',
-  catalog: '国图书目',
+  catalog: '外部书目',
 };
 
 function pickPalette(seed: string) {

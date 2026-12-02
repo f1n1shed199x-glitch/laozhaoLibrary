@@ -12,6 +12,10 @@ import {
   handleNlcDetail,
   handleNlcSearch,
 } from './shared/nlcProxy.js';
+import {
+  handleOpenLibrarySearch,
+  handleOpenLibraryWork,
+} from './shared/openLibraryProxy.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -84,6 +88,14 @@ async function startServer() {
 
   app.all('/api/nlc/detail', (req, res) => {
     void bridgeWebHandler(req, res, handleNlcDetail);
+  });
+
+  app.all('/api/openlibrary/search', (req, res) => {
+    void bridgeWebHandler(req, res, handleOpenLibrarySearch);
+  });
+
+  app.all('/api/openlibrary/work', (req, res) => {
+    void bridgeWebHandler(req, res, handleOpenLibraryWork);
   });
 
   if (process.env.NODE_ENV !== 'production') {

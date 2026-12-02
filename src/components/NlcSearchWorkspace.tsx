@@ -7,6 +7,7 @@ import {
   ChevronLeft,
   ChevronRight,
   ExternalLink,
+  KeyRound,
   Landmark,
   Loader2,
   RefreshCw,
@@ -888,6 +889,90 @@ export function NlcSearchWorkspace({
           ) : null}
         </div>
       </div>
+
+      {/* Official NLC Reader SSO Login & Security Boundary Panel */}
+      <section
+        aria-label="国家图书馆读者官方登录与权限边界"
+        className="bg-white border border-[#E6E1D8] rounded-lg p-5 space-y-3.5"
+      >
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div className="space-y-1">
+            <div className="flex items-center gap-2 text-sm font-semibold text-[#1C1917]">
+              <KeyRound className="w-4 h-4 text-[#1E3A5F] shrink-0" aria-hidden="true" />
+              <span>国家图书馆读者登录与访问权限边界说明</span>
+            </div>
+            <p className="text-xs text-[#57534E] leading-relaxed max-w-3xl">
+              中国国家图书馆未向第三方应用开放 OAuth 授权接口；为保障您的读者证号、身份证号与密码安全，本站不提供代登录或代理转发国图凭证的接口。请直接在国图官方认证域名（<span className="font-mono">sso1.nlc.cn</span>）完成登录后，在浏览器官方会话中访问对应读者资源。
+            </p>
+          </div>
+          <span className="text-xs font-mono text-[#78716C] shrink-0">
+            零凭据经手 · 仅官方直连
+          </span>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4 pt-2 border-t border-[#EFECE6] text-xs leading-relaxed">
+          <div className="space-y-1">
+            <p className="font-semibold text-[#1E3A5F]">1. 免登录公开在线阅览</p>
+            <p className="text-[#57534E]">
+              中华古籍资源库（数字古籍）、部分民国图书与善本联合书目书影，无需登录即可直接通过上方官方链接在线阅览。
+            </p>
+          </div>
+          <div className="space-y-1">
+            <p className="font-semibold text-[#15803D]">2. 实名读者远程登录可用</p>
+            <p className="text-[#57534E]">
+              读者云门户个人中心、部分远程开放外购数据库与 OPAC 借阅查询，需先在下方国图官方统一身份认证页登录读者账号。
+            </p>
+          </div>
+          <div className="space-y-1">
+            <p className="font-semibold text-[#B45309]">3. 仅限馆内用机受版权保护内容</p>
+            <p className="text-[#57534E]">
+              中文电子图书中受版权保护的书目由国图服务端按馆内网络 IP 校验（即使远程登录读者账号也无法在馆外读取全文）。
+            </p>
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2.5 pt-2 border-t border-[#EFECE6]">
+          {[
+            {
+              label: '前往读者云门户官方登录',
+              url: 'https://sso1.nlc.cn/sso/jsp/mylib-login.jsp?appId=90037&paramUrl=http://read.nlc.cn/user/index',
+              primary: true,
+            },
+            {
+              label: '国家图书馆统一身份认证',
+              url: 'https://sso1.nlc.cn/sso/login',
+              primary: false,
+            },
+            {
+              label: '读者远程数字资源列表',
+              url: 'http://read.nlc.cn/outRes/outResList?type=%E5%85%A8%E9%83%A8',
+              primary: false,
+            },
+            {
+              label: '新读者实名注册',
+              url: 'https://sso1.nlc.cn/sso/userRegist/toRegisteUser',
+              primary: false,
+            },
+          ]
+            .filter((link) => isSafeNlcUrl(link.url))
+            .map((link) => (
+              <a
+                key={link.label}
+                href={link.url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className={`inline-flex items-center gap-1.5 px-3.5 min-h-[38px] text-xs font-medium rounded-md transition-colors whitespace-nowrap ${
+                  link.primary
+                    ? 'text-white bg-[#1E3A5F] hover:bg-[#162C49]'
+                    : 'text-[#292524] bg-white border border-[#DDD6CA] hover:border-[#1E3A5F] hover:text-[#1E3A5F]'
+                }`}
+              >
+                <span>{link.label}</span>
+                <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
+              </a>
+            ))}
+        </div>
+      </section>
 
       {/* Official NLC Direct Portal Links (Always Available Fallback & OPAC Access) */}
       <section

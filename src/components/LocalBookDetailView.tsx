@@ -25,6 +25,7 @@ import {
   isSafeWikisourceUrl,
 } from '../services/wikisourceClient';
 import { isSafeNlcUrl } from '../services/nlcClient';
+import { isSafeOpenLibraryUrl } from '../services/openLibraryClient';
 import { ACCESS_POLICY_META } from '../sources/nlcProvider';
 import {
   deleteBook,
@@ -364,12 +365,15 @@ export function LocalBookDetailView({
 
   const safeSourceUrl =
     book.sourceUrl &&
-    (isSafeWikisourceUrl(book.sourceUrl) || isSafeNlcUrl(book.sourceUrl))
+    (isSafeWikisourceUrl(book.sourceUrl) ||
+      isSafeNlcUrl(book.sourceUrl) ||
+      isSafeOpenLibraryUrl(book.sourceUrl))
       ? book.sourceUrl
       : undefined;
 
   const safeOnlineReadUrl =
-    book.onlineReadUrl && isSafeNlcUrl(book.onlineReadUrl)
+    book.onlineReadUrl &&
+    (isSafeNlcUrl(book.onlineReadUrl) || isSafeOpenLibraryUrl(book.onlineReadUrl))
       ? book.onlineReadUrl
       : undefined;
 
@@ -706,7 +710,7 @@ export function LocalBookDetailView({
                         rel="noopener noreferrer"
                         className="inline-flex items-center gap-1 font-medium text-[#1E3A5F] hover:underline whitespace-nowrap"
                       >
-                        <span>前往国图官方在线阅览</span>
+                        <span>前往官方在线阅览</span>
                         <ExternalLink className="w-3 h-3" aria-hidden="true" />
                       </a>
                     )}
@@ -805,7 +809,7 @@ export function LocalBookDetailView({
             外部馆藏书目记录（暂无本地正文文件）
           </h3>
           <p className="text-xs sm:text-sm text-[#57534E] leading-relaxed">
-            该条目来自{book.sourceName}公开书目。本站严格遵守来源访问政策，不抓取或下载受版权/借阅限制的正文。您可以点击下方官方链接前往国家图书馆查看原文或馆藏借阅信息；后续架构升级后还可将此书目与您合法取得的本地 EPUB / PDF / TXT 文件关联。
+            该条目来自{book.sourceName}公开书目。本站严格遵守来源访问政策，不抓取或下载受版权或借阅限制的正文。您可以点击下方官方链接前往原站查看；后续架构升级后还可将此书目与您合法取得的本地 EPUB / PDF / TXT 文件关联。
           </p>
           <div className="flex flex-wrap items-center gap-2.5 pt-1">
             {safeOnlineReadUrl && (
@@ -815,7 +819,7 @@ export function LocalBookDetailView({
                 rel="noopener noreferrer"
                 className="inline-flex items-center gap-1.5 px-4 min-h-[40px] text-xs font-medium text-white bg-[#1E3A5F] hover:bg-[#162C49] rounded-md transition-colors whitespace-nowrap"
               >
-                <span>前往国家图书馆官方在线阅览</span>
+                <span>前往官方在线阅览</span>
                 <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
               </a>
             )}
@@ -826,7 +830,7 @@ export function LocalBookDetailView({
                 rel="noopener noreferrer"
                 className="inline-flex items-center gap-1.5 px-4 min-h-[40px] text-xs font-medium text-[#292524] bg-white border border-[#DDD6CA] hover:border-[#1E3A5F] hover:text-[#1E3A5F] rounded-md transition-colors whitespace-nowrap"
               >
-                <span>打开国家图书馆资源详情页</span>
+                <span>打开官方书目详情页</span>
                 <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
               </a>
             )}

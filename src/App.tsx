@@ -12,6 +12,7 @@ import { LibraryShelfView } from './components/LibraryShelfView';
 import { LocalBookDetailView } from './components/LocalBookDetailView';
 import { LocalImportModal } from './components/LocalImportModal';
 import { NlcSearchWorkspace } from './components/NlcSearchWorkspace';
+import { OpenCatalogWorkspace } from './components/OpenCatalogWorkspace';
 import { PageContentViewer } from './components/PageContentViewer';
 import { SearchResultsList } from './components/SearchResultsList';
 import type {
@@ -25,6 +26,7 @@ import {
   WikisourceClientError,
 } from './services/wikisourceClient';
 import { NLC_PROVIDER_ID } from './sources/nlcProvider';
+import { OPEN_LIBRARY_PROVIDER_ID } from './sources/openLibraryProvider';
 import {
   DEFAULT_BOOK_SOURCE_ID,
   getBookSource,
@@ -565,7 +567,7 @@ export default function App() {
         <div className="p-5 border-t border-[#E6E1D8] space-y-1.5 text-xs text-[#78716C] leading-relaxed">
           <p className="font-medium text-[#44403C]">已接入书源</p>
           <p>
-            中文维基文库（公开域正文）、中国国家图书馆（公开书目与馆藏）及本地 EPUB / TXT 导入。数据仅保存在本机浏览器。
+            中文维基文库（公开域正文）、中国国家图书馆（公开书目与馆藏）、Open Library（国际书目与 ISBN）及本地 EPUB / TXT。数据仅保存在本机浏览器。
           </p>
         </div>
       </aside>
@@ -653,17 +655,40 @@ export default function App() {
                     >
                       中国国家图书馆
                     </button>
+                    <button
+                      type="button"
+                      role="tab"
+                      aria-selected={activeSourceId === OPEN_LIBRARY_PROVIDER_ID}
+                      onClick={() => setActiveSourceId(OPEN_LIBRARY_PROVIDER_ID)}
+                      className={`px-3 min-h-[36px] text-xs font-medium rounded-md transition-colors whitespace-nowrap ${
+                        activeSourceId === OPEN_LIBRARY_PROVIDER_ID
+                          ? 'bg-[#1E3A5F] text-white'
+                          : 'bg-[#F5F2EB] text-[#44403C] hover:bg-[#EAE5DA] hover:text-[#1C1917]'
+                      }`}
+                    >
+                      国际开放书目（Open Library）
+                    </button>
                   </div>
                 </div>
                 <span className="text-xs text-[#78716C]">
                   {activeSourceId === NLC_PROVIDER_ID
-                    ? '独立国图书目 Provider · 公开馆藏与访问权限识别'
-                    : `${activeConnector.domain} · 公开域文本与章节解析`}
+                    ? '独立国图书目 Provider · 公开馆藏与官方 SSO 指引'
+                    : activeSourceId === OPEN_LIBRARY_PROVIDER_ID
+                      ? '阶段 E 合规国际书目与 ISBN · 含 Z-Library 边界评估'
+                      : `${activeConnector.domain} · 公开域文本与章节解析`}
                 </span>
               </div>
 
               {activeSourceId === NLC_PROVIDER_ID ? (
                 <NlcSearchWorkspace
+                  onSavedToShelf={handleBookImportedOrUpdated}
+                  onOpenLocalBook={(savedBook) => {
+                    setSelectedLocalBook(savedBook);
+                    setActiveTab('shelf');
+                  }}
+                />
+              ) : activeSourceId === OPEN_LIBRARY_PROVIDER_ID ? (
+                <OpenCatalogWorkspace
                   onSavedToShelf={handleBookImportedOrUpdated}
                   onOpenLocalBook={(savedBook) => {
                     setSelectedLocalBook(savedBook);

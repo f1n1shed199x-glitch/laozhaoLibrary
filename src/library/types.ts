@@ -2,7 +2,7 @@ import type { BookSourceAccessPolicy } from '../sources/types';
 import type { ContentBlock } from '../types/wikisource';
 
 export type BookFormat = 'wikisource' | 'epub' | 'txt' | 'catalog';
-export type BookSourceKind = 'wikisource' | 'nlc' | 'local-upload';
+export type BookSourceKind = 'wikisource' | 'nlc' | 'openlibrary' | 'local-upload';
 
 export type LibrarySortBy =
   | 'importedAt_desc'
