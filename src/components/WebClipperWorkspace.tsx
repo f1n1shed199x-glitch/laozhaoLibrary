@@ -225,7 +225,7 @@ export function WebClipperWorkspace({
 
   return (
     <div className="space-y-6">
-      {/* URL Input & Multi-Layer Extraction Intro Card */}
+      {/* URL Input & Plain 3-Step Guide */}
       <section
         aria-label="通用网页书目采集输入"
         className="bg-white border border-[#E6E1D8] rounded-lg p-5 sm:p-6 space-y-4"
@@ -234,20 +234,38 @@ export function WebClipperWorkspace({
           <div className="space-y-1">
             <div className="flex items-center gap-2 text-sm font-semibold text-[#1C1917]">
               <Link2 className="w-4 h-4 text-[#1E3A5F] shrink-0" aria-hidden="true" />
-              <span>通用网页书目采集器</span>
+              <span>网页书目采集（把任意图书介绍网页变成书架卡片）</span>
             </div>
-            <p className="text-xs text-[#57534E] leading-relaxed max-w-3xl">
-              粘贴出版社官网、图书馆目录、百科词条或开放书库等公开图书网页链接，系统将依次通过
-              <strong className="font-medium text-[#1C1917]">
-                {' '}Schema.org 结构化数据 → Open Graph / Dublin Core → HTML 语义与 ISBN 校验{' '}
-              </strong>
-              提取书目信息，经你核对编辑后再收藏到本地书架。
+            <p className="text-xs sm:text-sm text-[#57534E] leading-relaxed max-w-3xl">
+              你在别的网站看到一本想看或想收藏的书，不想手动打字记书名、作者、出版社和 ISBN？直接复制那个网页的网址贴到这里，系统会自动把书目信息整理好存进你的本地书架。
             </p>
           </div>
           <span className="inline-flex items-center gap-1.5 text-xs text-[#57534E] shrink-0">
             <ShieldCheck className="w-3.5 h-3.5 text-[#1E3A5F]" aria-hidden="true" />
-            <span>仅提取公开网页元数据 · 拒绝内网与二进制下载</span>
+            <span>仅读取公开网页文字 · 不下载文件</span>
           </span>
+        </div>
+
+        {/* Crystal-clear 3-step usage guide */}
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4 py-3 border-y border-[#EFECE6] text-xs leading-relaxed">
+          <div className="space-y-1">
+            <p className="font-semibold text-[#1C1917]">第 1 步 · 复制图书网页链接</p>
+            <p className="text-[#57534E]">
+              打开任意图书介绍页（如维基百科、国家图书馆详情页、出版社官网或读书网站），复制浏览器地址栏里 <span className="font-mono">https://</span> 开头的网址。
+            </p>
+          </div>
+          <div className="space-y-1">
+            <p className="font-semibold text-[#1C1917]">第 2 步 · 粘贴并自动提取</p>
+            <p className="text-[#57534E]">
+              把链接粘贴到下方输入框，点「提取书目信息」（不确定怎么贴的话，可以直接点下方示例链接体验效果）。
+            </p>
+          </div>
+          <div className="space-y-1">
+            <p className="font-semibold text-[#1C1917]">第 3 步 · 核对后存入书架</p>
+            <p className="text-[#57534E]">
+              检查或微调书名、作者、分类后点击保存；如果书架里已有这本书，系统还会自动提醒你一键合并补充资料。
+            </p>
+          </div>
         </div>
 
         <form onSubmit={handleSubmitUrl} className="flex flex-col sm:flex-row gap-2.5">
@@ -265,7 +283,7 @@ export function WebClipperWorkspace({
               required
               value={urlInput}
               onChange={(e) => setUrlInput(e.target.value)}
-              placeholder="粘贴公开图书网页链接，例如 https://openlibrary.org/works/OL17267881W"
+              placeholder="把图书网页地址粘贴到这里，例如 https://zh.wikisource.org/wiki/紅樓夢"
               maxLength={2048}
               className="w-full pl-10 pr-4 min-h-[44px] text-sm font-mono bg-[#FAF8F4] border border-[#DDD6CA] rounded-md text-[#1C1917] placeholder:font-sans placeholder:text-[#A8A29E] focus:outline-none focus:border-[#1E3A5F] focus:bg-white transition-colors"
             />
@@ -275,12 +293,12 @@ export function WebClipperWorkspace({
             disabled={extracting}
             className="px-6 min-h-[44px] text-sm font-medium text-white bg-[#1E3A5F] hover:bg-[#162C49] disabled:opacity-60 rounded-md transition-colors whitespace-nowrap shrink-0"
           >
-            {extracting ? '采集中…' : '提取书目信息'}
+            {extracting ? '正在提取…' : '提取书目信息'}
           </button>
         </form>
 
-        <div className="flex flex-wrap items-center gap-2 pt-1 border-t border-[#EFECE6] text-xs text-[#78716C]">
-          <span>快速测试公开书页：</span>
+        <div className="flex flex-wrap items-center gap-2 text-xs text-[#78716C]">
+          <span>点下方任意示例一键体验：</span>
           {SAMPLE_BOOK_URLS.map((sample) => (
             <button
               key={sample.url}

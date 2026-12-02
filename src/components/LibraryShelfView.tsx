@@ -128,7 +128,7 @@ export function LibraryShelfView({
             className="inline-flex items-center gap-1.5 px-4 min-h-[42px] text-sm font-medium text-[#292524] bg-white border border-[#DDD6CA] hover:border-[#1E3A5F] hover:text-[#1E3A5F] rounded-md transition-colors whitespace-nowrap"
           >
             <Search className="w-4 h-4" aria-hidden="true" />
-            <span>从维基文库导入</span>
+            <span>一键搜可读电子书</span>
           </button>
           <button
             type="button"
@@ -246,7 +246,7 @@ export function LibraryShelfView({
               className="inline-flex items-center gap-1.5 px-5 min-h-[42px] text-sm font-medium text-[#1C1917] bg-white border border-[#DDD6CA] hover:border-[#1E3A5F] hover:text-[#1E3A5F] rounded-md transition-colors whitespace-nowrap"
             >
               <Search className="w-4 h-4" aria-hidden="true" />
-              <span>前往中文维基文库找书</span>
+              <span>一键搜可读电子书</span>
             </button>
           </div>
         </div>

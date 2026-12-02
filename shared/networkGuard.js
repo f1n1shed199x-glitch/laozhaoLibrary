@@ -476,12 +476,21 @@ export async function safeFetchPublicHtml(rawUrl, options = {}) {
       html = new TextDecoder('utf-8', { fatal: false }).decode(merged);
     }
 
+    const xFrameOptions = (res.headers.get('x-frame-options') || '').trim() || null;
+    const cspHeader = res.headers.get('content-security-policy') || '';
+    const frameAncestorsMatch = cspHeader.match(/frame-ancestors\s+([^;]+)/i);
+    const cspFrameAncestors = frameAncestorsMatch
+      ? frameAncestorsMatch[1].trim()
+      : null;
+
     return {
       ok: true,
       finalUrl: currentUrl,
       hostname: currentHost,
       html,
       contentType,
+      xFrameOptions,
+      cspFrameAncestors,
       responseBytes: totalBytes,
       upstreamStatus: res.status,
       durationMs: Date.now() - startedAt,

@@ -15,8 +15,9 @@ import { LocalImportModal } from './components/LocalImportModal';
 import { NlcSearchWorkspace } from './components/NlcSearchWorkspace';
 import { OpenCatalogWorkspace } from './components/OpenCatalogWorkspace';
 import { PageContentViewer } from './components/PageContentViewer';
+import { CustomWebBrowserWorkspace } from './components/CustomWebBrowserWorkspace';
 import { SearchResultsList } from './components/SearchResultsList';
-import { WebClipperWorkspace } from './components/WebClipperWorkspace';
+import { UnifiedReadableSearchWorkspace } from './components/UnifiedReadableSearchWorkspace';
 import type {
   LibraryStorageStats,
   LocalBookRecord,
@@ -49,6 +50,7 @@ import type {
 
 type ActiveTab = 'shelf' | 'catalog' | 'clipper' | 'diagnostics';
 
+const UNIFIED_SEARCH_SOURCE_ID = 'unified-readable';
 const DEFAULT_TEST_KEYWORD = '红楼梦';
 const QUICK_KEYWORDS = ['红楼梦', '论语', '史记', '红楼梦考证'];
 const PAGE_SIZE = 10;
@@ -107,10 +109,16 @@ function toDetailedError(err: unknown): DetailedApiError {
 
 export default function App() {
   const [activeTab, setActiveTab] = useState<ActiveTab>('shelf');
-  const [activeSourceId, setActiveSourceId] = useState(DEFAULT_BOOK_SOURCE_ID);
+  const [activeSourceId, setActiveSourceId] = useState(
+    UNIFIED_SEARCH_SOURCE_ID,
+  );
 
   const availableSources = getBookSources();
-  const activeConnector = getBookSource(activeSourceId);
+  const activeConnector = getBookSource(
+    activeSourceId === UNIFIED_SEARCH_SOURCE_ID
+      ? DEFAULT_BOOK_SOURCE_ID
+      : activeSourceId,
+  );
 
   // Phase 3: Persistent Local IndexedDB Bookshelf state
   const [localBooks, setLocalBooks] = useState<LocalBookRecord[]>([]);
@@ -503,7 +511,7 @@ export default function App() {
       : activeTab === 'catalog'
         ? '书源检索与书目发现'
         : activeTab === 'clipper'
-          ? '通用网页书目采集器'
+          ? '自定义网页搜索'
           : '网络连接诊断';
 
   return (
@@ -564,7 +572,7 @@ export default function App() {
             }`}
           >
             <Link2 className="w-4 h-4 shrink-0" aria-hidden="true" />
-            <span>网页采集</span>
+            <span>自定义网页</span>
           </button>
 
           <button
@@ -634,15 +642,28 @@ export default function App() {
             )
           ) : activeTab === 'catalog' ? (
             <div className="space-y-6">
-              {/* Top Independent Provider Switcher (Wikisource vs National Library of China) */}
+              {/* Top Independent Provider Switcher (One-Click Unified Search + Individual Platforms) */}
               <div
                 role="tablist"
                 aria-label="选择图书资源平台"
                 className="flex flex-wrap items-center justify-between gap-3 bg-white border border-[#E6E1D8] rounded-lg px-5 py-3.5"
               >
                 <div className="flex flex-wrap items-center gap-2 text-xs text-[#57534E]">
-                  <span className="font-medium text-[#1C1917]">检索平台：</span>
+                  <span className="font-medium text-[#1C1917]">检索方式：</span>
                   <div className="inline-flex flex-wrap items-center gap-1.5">
+                    <button
+                      type="button"
+                      role="tab"
+                      aria-selected={activeSourceId === UNIFIED_SEARCH_SOURCE_ID}
+                      onClick={() => setActiveSourceId(UNIFIED_SEARCH_SOURCE_ID)}
+                      className={`px-3 min-h-[36px] text-xs font-medium rounded-md transition-colors whitespace-nowrap ${
+                        activeSourceId === UNIFIED_SEARCH_SOURCE_ID
+                          ? 'bg-[#1E3A5F] text-white'
+                          : 'bg-[#F5F2EB] text-[#44403C] hover:bg-[#EAE5DA] hover:text-[#1C1917]'
+                      }`}
+                    >
+                      一键搜全本（推荐）
+                    </button>
                     {availableSources.map((src) => (
                       <button
                         key={src.id}
@@ -688,15 +709,26 @@ export default function App() {
                   </div>
                 </div>
                 <span className="text-xs text-[#78716C]">
-                  {activeSourceId === NLC_PROVIDER_ID
-                    ? '独立国图书目 Provider · 公开馆藏与官方 SSO 指引'
-                    : activeSourceId === OPEN_LIBRARY_PROVIDER_ID
-                      ? '阶段 E 合规国际书目与 ISBN · 含 Z-Library 边界评估'
-                      : `${activeConnector.domain} · 公开域文本与章节解析`}
+                  {activeSourceId === UNIFIED_SEARCH_SOURCE_ID
+                    ? '不区分平台 · 同时检索全部合法可读正文书源'
+                    : activeSourceId === NLC_PROVIDER_ID
+                      ? '独立国图书目 Provider · 公开馆藏与官方 SSO 指引'
+                      : activeSourceId === OPEN_LIBRARY_PROVIDER_ID
+                        ? '阶段 E 合规国际书目与 ISBN · 含 Z-Library 边界评估'
+                        : `${activeConnector.domain} · 公开域文本与章节解析`}
                 </span>
               </div>
 
-              {activeSourceId === NLC_PROVIDER_ID ? (
+              {activeSourceId === UNIFIED_SEARCH_SOURCE_ID ? (
+                <UnifiedReadableSearchWorkspace
+                  localBooks={localBooks}
+                  onSavedToShelf={handleBookImportedOrUpdated}
+                  onOpenLocalBook={(savedBook) => {
+                    setSelectedLocalBook(savedBook);
+                    setActiveTab('shelf');
+                  }}
+                />
+              ) : activeSourceId === NLC_PROVIDER_ID ? (
                 <NlcSearchWorkspace
                   onSavedToShelf={handleBookImportedOrUpdated}
                   onOpenLocalBook={(savedBook) => {
@@ -852,7 +884,7 @@ export default function App() {
               )}
             </div>
           ) : activeTab === 'clipper' ? (
-            <WebClipperWorkspace
+            <CustomWebBrowserWorkspace
               existingBooks={localBooks}
               onSavedToShelf={handleBookImportedOrUpdated}
               onOpenLocalBook={(savedBook) => {
@@ -986,7 +1018,7 @@ export default function App() {
           }`}
         >
           <Link2 className="w-4 h-4" aria-hidden="true" />
-          <span>采集</span>
+          <span>网页</span>
         </button>
 
         <button

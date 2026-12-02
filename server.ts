@@ -22,6 +22,7 @@ import {
   isPrivateOrReservedIpv6,
 } from './shared/networkGuard.js';
 import { handleWebClipperExtract } from './shared/webClipper.js';
+import { handleWebBrowseRequest } from './shared/webBrowserHelper.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -159,6 +160,14 @@ async function startServer() {
   app.all('/api/clipper/extract', (req, res) => {
     void bridgeWebHandler(req, res, (webReq, runtime) =>
       handleWebClipperExtract(webReq, runtime, {
+        dnsCheck: nodeDnsSafetyCheck,
+      }),
+    );
+  });
+
+  app.all('/api/web/browse', (req, res) => {
+    void bridgeWebHandler(req, res, (webReq, runtime) =>
+      handleWebBrowseRequest(webReq, runtime, {
         dnsCheck: nodeDnsSafetyCheck,
       }),
     );
