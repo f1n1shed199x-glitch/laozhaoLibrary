@@ -1,0 +1,6 @@
+{
+  "name": "藏书阁 · 个人电子图书馆",
+  "description": "以本地存储为核心、通过 Cloudflare Pages Functions 访问中文维基文库等外部书源的个人电子书管理与阅读应用。",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
