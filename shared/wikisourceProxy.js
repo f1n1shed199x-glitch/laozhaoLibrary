@@ -1,5 +1,5 @@
 /**
- * Shared Chinese Wikisource MediaWiki API proxy core.
+ * Shared Chinese Wikisource MediaWiki API proxy & structured book parser core.
  *
  * Uses strictly Web Standard APIs (fetch, URL, URLSearchParams, Response,
  * AbortController, TextDecoder) so the exact same implementation executes in:
@@ -21,11 +21,82 @@ const MAX_TITLE_LENGTH = 256;
 const DEFAULT_SEARCH_LIMIT = 10;
 const MAX_SEARCH_LIMIT = 20;
 const MAX_SEARCH_OFFSET = 500;
-const MAX_TEXT_BLOCKS = 800;
+const MAX_TEXT_BLOCKS = 900;
+const MAX_CHAPTERS = 400;
 
 // MediaWiki disallowed page title characters plus ASCII control chars
 const INVALID_TITLE_PATTERN = /[\u0000-\u001F\u007F<>[\]{}|#]/;
 const CONTROL_CHAR_PATTERN = /[\u0000-\u001F\u007F]/g;
+
+// Navigation lines commonly placed at top/bottom of Wikisource chapter pages
+const CHAPTER_NAV_LINE_PATTERN =
+  /^((回目录|回目錄|返回目录|返回目錄|目录|目錄|上一回|下一回|上一章|下一章|上一篇|下一篇|上一卷|下一卷|前一回|後一回|后一回|前一篇|後一篇|后一篇|上一节|下一节|上一節|下一節|▲|↑|←|→|«|»|\|)\s*)+$/;
+
+const NON_CONTENT_NAMESPACES = [
+  'Author:',
+  'Portal:',
+  'Special:',
+  'Template:',
+  'Help:',
+  'Category:',
+  'Talk:',
+  'Index:',
+  'Page:',
+  'Wikisource:',
+  'File:',
+  'Image:',
+  'MediaWiki:',
+  'User:',
+  'Module:',
+  '作者:',
+  '分类:',
+  '分類:',
+  '模板:',
+  '帮助:',
+  '幫助:',
+  '特殊:',
+  '维基文库:',
+  '維基文庫:',
+];
+
+const DYNASTY_PATTERNS = [
+  '先秦',
+  '春秋',
+  '戰國',
+  '战国',
+  '秦',
+  '西漢',
+  '西汉',
+  '東漢',
+  '东汉',
+  '漢',
+  '汉',
+  '三國',
+  '三国',
+  '西晉',
+  '西晋',
+  '東晉',
+  '东晋',
+  '晉',
+  '晋',
+  '南北朝',
+  '隋',
+  '唐',
+  '五代',
+  '北宋',
+  '南宋',
+  '宋',
+  '遼',
+  '辽',
+  '金',
+  '元',
+  '明',
+  '清',
+  '民國',
+  '民国',
+  '現代',
+  '现代',
+];
 
 /**
  * Create a standardized JSON Response with safe headers.
@@ -145,7 +216,6 @@ function stripTags(html) {
 
 /**
  * Parse MediaWiki search snippet into safe highlighted text tokens.
- * MediaWiki wraps matched terms in <span class="searchmatch">...</span>.
  */
 function parseSnippetTokens(snippetHtml) {
   if (!snippetHtml || typeof snippetHtml !== 'string') {
@@ -183,9 +253,75 @@ function parseSnippetTokens(snippetHtml) {
 }
 
 /**
- * Remove balanced HTML elements matching a predicate on opening tags
- * (e.g. headerContainer, noprint, ws-noexport, script, style) safely without
- * catastrophic regex backtracking.
+ * Extract the inner HTML of the first balanced element matching tagName + predicate.
+ */
+function extractFirstBalancedElement(html, tagName, openTagPredicate) {
+  const lowerTag = tagName.toLowerCase();
+  const openToken = `<${lowerTag}`;
+  const closeToken = `</${lowerTag}`;
+  const lowerHtml = html.toLowerCase();
+
+  let cursor = 0;
+  while (cursor < html.length) {
+    const startIdx = lowerHtml.indexOf(openToken, cursor);
+    if (startIdx === -1) return null;
+
+    const nextChar = lowerHtml[startIdx + openToken.length];
+    if (nextChar && !/[\s>/]/.test(nextChar)) {
+      cursor = startIdx + openToken.length;
+      continue;
+    }
+
+    const openEnd = html.indexOf('>', startIdx);
+    if (openEnd === -1) return null;
+
+    const openTagStr = html.slice(startIdx, openEnd + 1);
+    if (openTagPredicate && !openTagPredicate(openTagStr)) {
+      cursor = openEnd + 1;
+      continue;
+    }
+
+    if (openTagStr.endsWith('/>')) return '';
+
+    let depth = 1;
+    let scan = openEnd + 1;
+    while (depth > 0 && scan < html.length) {
+      const nextOpen = lowerHtml.indexOf(openToken, scan);
+      const nextClose = lowerHtml.indexOf(closeToken, scan);
+
+      if (nextClose === -1) {
+        return html.slice(openEnd + 1);
+      }
+
+      if (nextOpen !== -1 && nextOpen < nextClose) {
+        const boundary = lowerHtml[nextOpen + openToken.length];
+        const nestedEnd = html.indexOf('>', nextOpen);
+        if (nestedEnd === -1) return html.slice(openEnd + 1);
+        if (!boundary || /[\s>/]/.test(boundary)) {
+          const nestedTag = html.slice(nextOpen, nestedEnd + 1);
+          if (!nestedTag.endsWith('/>')) {
+            depth += 1;
+          }
+        }
+        scan = nestedEnd + 1;
+      } else {
+        const closeEnd = html.indexOf('>', nextClose);
+        if (closeEnd === -1) return html.slice(openEnd + 1);
+        depth -= 1;
+        if (depth === 0) {
+          return html.slice(openEnd + 1, nextClose);
+        }
+        scan = closeEnd + 1;
+      }
+    }
+    return html.slice(openEnd + 1);
+  }
+
+  return null;
+}
+
+/**
+ * Remove balanced HTML elements matching a predicate on opening tags.
  */
 function removeElementsByTagAndMatcher(html, tagName, openTagPredicate) {
   const lowerTag = tagName.toLowerCase();
@@ -203,7 +339,6 @@ function removeElementsByTagAndMatcher(html, tagName, openTagPredicate) {
       break;
     }
 
-    // Ensure tag name boundary (e.g. <div followed by whitespace, >, or /)
     const nextChar = lowerHtml[startIdx + openToken.length];
     if (nextChar && !/[\s>/]/.test(nextChar)) {
       output += html.slice(cursor, startIdx + openToken.length);
@@ -228,13 +363,11 @@ function removeElementsByTagAndMatcher(html, tagName, openTagPredicate) {
 
     output += html.slice(cursor, startIdx);
 
-    // Self-closing tag
     if (openTagStr.endsWith('/>')) {
       cursor = openEnd + 1;
       continue;
     }
 
-    // Walk balanced nested open/close tags of the same tagName
     let depth = 1;
     let scan = openEnd + 1;
     while (depth > 0 && scan < html.length) {
@@ -278,30 +411,26 @@ function removeElementsByTagAndMatcher(html, tagName, openTagPredicate) {
 }
 
 /**
- * Convert parsed MediaWiki HTML into clean, safe, structured text blocks
- * suitable for direct React text-node rendering (zero innerHTML / XSS).
+ * Strip Wikisource UI chrome (headerContainer, navboxes, sister links, scripts,
+ * styles, reference superscripts, license footer) while preserving body HTML.
  */
-function extractContentBlocks(rawHtml) {
-  if (!rawHtml || typeof rawHtml !== 'string') {
-    return { blocks: [], plainText: '', charCount: 0, truncated: false };
-  }
+function stripWikisourceChrome(rawHtml) {
+  let cleaned = rawHtml || '';
 
-  let cleaned = rawHtml;
-
-  // Strip executable/style tags and HTML comments
   cleaned = cleaned.replace(/<!--[\s\S]*?-->/g, '');
   cleaned = removeElementsByTagAndMatcher(cleaned, 'script');
   cleaned = removeElementsByTagAndMatcher(cleaned, 'style');
   cleaned = removeElementsByTagAndMatcher(cleaned, 'noscript');
 
-  // Strip Wikisource non-content UI chrome (headers, navboxes, sister links, print-hidden)
-  const chromePattern =
-    /\b(headerContainer|plainSister|ws-noexport|noprint|mw-editsection|toc|navbox|licenseContainer|footertemplate|catlinks)\b/i;
+  const chromeDivPattern =
+    /\b(headerContainer|plainSister|ws-noexport|noprint|mw-editsection|toc|navbox|licenseContainer|footertemplate|catlinks|mw-references-wrap|printfooter)\b/i;
   cleaned = removeElementsByTagAndMatcher(cleaned, 'div', (tag) =>
-    chromePattern.test(tag),
+    chromeDivPattern.test(tag),
   );
   cleaned = removeElementsByTagAndMatcher(cleaned, 'table', (tag) =>
-    /headerContainer|navbox|noprint|ws-noexport|metadata|infobox/i.test(tag),
+    /headerContainer|navbox|noprint|ws-noexport|metadata|infobox|collapsible/i.test(
+      tag,
+    ),
   );
   cleaned = removeElementsByTagAndMatcher(cleaned, 'ul', (tag) =>
     /plainSister|noprint/i.test(tag),
@@ -310,10 +439,155 @@ function extractContentBlocks(rawHtml) {
     /reference/i.test(tag),
   );
 
+  return cleaned;
+}
+
+/**
+ * Extract author(s), dynasty, and edition summary from Wikisource #headerContainer.
+ */
+function extractHeaderMetadata(rawHtml, categories = []) {
+  const headerHtml = extractFirstBalancedElement(rawHtml || '', 'div', (tag) =>
+    /id=["']headerContainer["']/i.test(tag),
+  );
+
+  const authors = [];
+  const seenAuthors = new Set();
+  let dynasty = null;
+  let summary = null;
+
+  if (headerHtml) {
+    // 1. Extract Author: links strictly within #headerContainer
+    const authorLinkPattern =
+      /<a\s+[^>]*href="\/wiki\/(?:Author:|%E4%BD%9C%E8%80%85:)([^"#?]+)"[^>]*>([\s\S]*?)<\/a>/gi;
+    let match;
+    while ((match = authorLinkPattern.exec(headerHtml)) !== null) {
+      const textName = stripTags(match[2]).replace(/\s+/g, ' ').trim();
+      let decodedTarget = '';
+      try {
+        decodedTarget = decodeURIComponent(match[1]).replace(/_/g, ' ').trim();
+      } catch {
+        decodedTarget = match[1];
+      }
+      const name = textName || decodedTarget;
+      if (name && !seenAuthors.has(name)) {
+        seenAuthors.add(name);
+        authors.push(name);
+      }
+    }
+
+    // 2. Fallback: extract "作者：XXX" plain text inside header if no Author: link exists
+    const headerTables = [];
+    let remaining = headerHtml;
+    while (true) {
+      const tbl = extractFirstBalancedElement(remaining, 'table');
+      if (tbl === null) break;
+      headerTables.push(tbl);
+      const tblIdx = remaining.toLowerCase().indexOf('<table');
+      remaining = removeElementsByTagAndMatcher(
+        remaining.slice(tblIdx),
+        'table',
+        () => true,
+      );
+      break;
+    }
+
+    const firstTableText = stripTags(
+      (headerTables[0] || headerHtml).replace(/<br\s*\/?>/gi, '\n'),
+    );
+
+    if (authors.length === 0) {
+      const authorTextMatch = firstTableText.match(
+        /(?:作者|撰者|著|編者|编者|輯者|辑者)\s*[：:]\s*([^\n\r|]+)/,
+      );
+      if (authorTextMatch && authorTextMatch[1]) {
+        const candidate = authorTextMatch[1].replace(/\s+/g, ' ').trim();
+        if (candidate && candidate.length <= 40) {
+          authors.push(candidate);
+        }
+      }
+    }
+
+    // 3. Extract dynasty from header text or categories
+    for (const d of DYNASTY_PATTERNS) {
+      const dynastyRegex = new RegExp(`(?:^|[\\s　（(])${d}(?:朝|代)?(?:$|[\\s　）)])`);
+      if (dynastyRegex.test(firstTableText)) {
+        dynasty = d;
+        break;
+      }
+    }
+
+    // 4. Extract notes/description from the second header table (stripped of plainSister box)
+    const afterFirstTable = removeElementsByTagAndMatcher(
+      headerHtml,
+      'table',
+      (() => {
+        let skippedFirst = false;
+        return () => {
+          if (!skippedFirst) {
+            skippedFirst = true;
+            return true;
+          }
+          return false;
+        };
+      })(),
+    );
+    const cleanedNoteHtml = removeElementsByTagAndMatcher(
+      afterFirstTable,
+      'ul',
+      (tag) => /plainSister|noprint/i.test(tag),
+    );
+    const noteText = stripTags(cleanedNoteHtml)
+      .replace(/\s+/g, ' ')
+      .trim();
+    if (noteText && noteText.length >= 6) {
+      summary = noteText.slice(0, 400);
+    }
+  }
+
+  // Fallback dynasty from categories if not found in header
+  if (!dynasty && Array.isArray(categories)) {
+    for (const cat of categories) {
+      const cleanCat = String(cat || '').replace(/(作品|著作|文章|朝)$/, '');
+      if (DYNASTY_PATTERNS.includes(cleanCat)) {
+        dynasty = cleanCat;
+        break;
+      }
+    }
+  }
+
+  return {
+    authors,
+    dynasty,
+    summary,
+  };
+}
+
+/**
+ * Convert parsed MediaWiki HTML into clean, safe, structured text blocks
+ * suitable for direct React text-node rendering (zero innerHTML / XSS).
+ */
+function extractContentBlocks(rawHtml) {
+  if (!rawHtml || typeof rawHtml !== 'string') {
+    return { blocks: [], plainText: '', charCount: 0, truncated: false };
+  }
+
+  let cleaned = stripWikisourceChrome(rawHtml);
+
   // Preserve intentional line breaks inside paragraphs/poems
   cleaned = cleaned.replace(/<br\s*\/?>/gi, '\n');
 
-  // Extract ordered structural blocks: headings, paragraphs, blockquotes, list items, table rows
+  // Normalize centered chapter title divs (<div class="center"><b>...</b></div>) into headings
+  cleaned = cleaned.replace(
+    /<div\b[^>]*class=["'][^"']*\bcenter\b[^"']*["'][^>]*>\s*(?:<b>|<strong>)([\s\S]*?)(?:<\/b>|<\/strong>)\s*<\/div>/gi,
+    '<h2>$1</h2>',
+  );
+
+  // Normalize <div class="poem">...</div> into <pre> verse blocks before main block scan
+  cleaned = cleaned.replace(
+    /<div\b[^>]*class=["'][^"']*\bpoem\b[^"']*["'][^>]*>([\s\S]*?)<\/div>/gi,
+    (_m, inner) => `<pre>${inner}</pre>`,
+  );
+
   const blockPattern =
     /<(h[1-6]|p|blockquote|li|dd|dt|pre)\b[^>]*>([\s\S]*?)<\/\1>/gi;
   const blocks = [];
@@ -331,8 +605,13 @@ function extractContentBlocks(rawHtml) {
 
     if (!innerText) continue;
 
-    // Skip single-character navigation symbols left over from MediaWiki chrome
-    if (innerText === '▲' || innerText === '↑' || innerText === '编辑') {
+    // Skip Wikisource navigation lines (e.g. "回目录 下一回", "编辑")
+    const compact = innerText.replace(/\s+/g, ' ').trim();
+    if (
+      compact === '编辑' ||
+      compact === '編輯' ||
+      CHAPTER_NAV_LINE_PATTERN.test(compact)
+    ) {
       continue;
     }
 
@@ -345,7 +624,7 @@ function extractContentBlocks(rawHtml) {
       blocks.push({
         type: 'heading',
         level: Number.parseInt(tag.slice(1), 10) || 2,
-        text: innerText.replace(/\s+/g, ' '),
+        text: compact,
       });
     } else if (tag === 'blockquote') {
       blocks.push({ type: 'quote', text: innerText });
@@ -358,14 +637,14 @@ function extractContentBlocks(rawHtml) {
     }
   }
 
-  // Fallback: if a short page or table-based index has text outside <p>/<li> tags
+  // Fallback for pages where prose sits directly inside <div> or table cells
   if (blocks.length === 0) {
     const fallbackLines = stripTags(
       cleaned.replace(/<\/(div|tr|td|th|section)>/gi, '\n'),
     )
       .split('\n')
       .map((line) => line.replace(/\s+/g, ' ').trim())
-      .filter((line) => line.length > 0);
+      .filter((line) => line.length > 0 && !CHAPTER_NAV_LINE_PATTERN.test(line));
 
     for (const line of fallbackLines) {
       if (blocks.length >= MAX_TEXT_BLOCKS) {
@@ -383,6 +662,132 @@ function extractContentBlocks(rawHtml) {
 }
 
 /**
+ * Extract ordered internal /wiki/... links from cleaned body HTML.
+ */
+function extractBodyWikiLinks(cleanedBodyHtml) {
+  const results = [];
+  const pattern =
+    /<a\s+([^>]*?)href="\/wiki\/([^"#?]+)"([^>]*)>([\s\S]*?)<\/a>/gi;
+  let match;
+
+  while ((match = pattern.exec(cleanedBodyHtml)) !== null) {
+    const attrs = `${match[1]} ${match[3]}`;
+    // Skip redlinks (non-existent pages)
+    if (/\bclass=["'][^"']*\bnew\b/i.test(attrs)) continue;
+
+    let decodedTarget;
+    try {
+      decodedTarget = decodeURIComponent(match[2]).replace(/_/g, ' ').trim();
+    } catch {
+      continue;
+    }
+
+    if (!decodedTarget) continue;
+    const isNonContent = NON_CONTENT_NAMESPACES.some((ns) =>
+      decodedTarget.startsWith(ns),
+    );
+    if (isNonContent) continue;
+
+    const label = stripTags(match[4])
+      .replace(/[　\s]+/g, ' ')
+      .trim();
+
+    results.push({
+      target: decodedTarget,
+      label: label || decodedTarget,
+    });
+  }
+
+  return results;
+}
+
+/**
+ * Split a single-page book's blocks into structured chapters by heading blocks.
+ */
+function splitBlocksIntoInlineChapters(resolvedTitle, displayTitle, blocks) {
+  const headingIndices = [];
+  for (let i = 0; i < blocks.length; i += 1) {
+    if (blocks[i].type === 'heading') {
+      headingIndices.push(i);
+    }
+  }
+
+  // Single chapter if fewer than 2 headings (or no headings)
+  if (headingIndices.length === 0) {
+    const plainText = blocks.map((b) => b.text).join('\n\n');
+    return {
+      isMultiSection: false,
+      chapters: [
+        {
+          id: `inline:${resolvedTitle}:1`,
+          order: 1,
+          title: displayTitle,
+          pageTitle: resolvedTitle,
+          sourceUrl: buildWikisourceUrl(resolvedTitle),
+          mode: 'inline',
+          charCount: plainText.replace(/\s/g, '').length,
+          blockCount: blocks.length,
+          blocks,
+          plainText,
+        },
+      ],
+    };
+  }
+
+  const chapters = [];
+  let order = 1;
+
+  // Lead prose before first heading
+  if (headingIndices[0] > 0) {
+    const introBlocks = blocks.slice(0, headingIndices[0]);
+    const introText = introBlocks.map((b) => b.text).join('\n\n');
+    if (introText.replace(/\s/g, '').length > 0) {
+      chapters.push({
+        id: `inline:${resolvedTitle}:${order}`,
+        order,
+        title: '导言 / 题记',
+        pageTitle: resolvedTitle,
+        sourceUrl: buildWikisourceUrl(resolvedTitle),
+        mode: 'inline',
+        charCount: introText.replace(/\s/g, '').length,
+        blockCount: introBlocks.length,
+        blocks: introBlocks,
+        plainText: introText,
+      });
+      order += 1;
+    }
+  }
+
+  for (let idx = 0; idx < headingIndices.length; idx += 1) {
+    const start = headingIndices[idx];
+    const end =
+      idx + 1 < headingIndices.length ? headingIndices[idx + 1] : blocks.length;
+    const sectionTitle = blocks[start].text || `第 ${order} 节`;
+    const sectionBlocks = blocks.slice(start + 1, end);
+    const plainText = sectionBlocks.map((b) => b.text).join('\n\n');
+
+    chapters.push({
+      id: `inline:${resolvedTitle}:${order}`,
+      order,
+      title: sectionTitle,
+      pageTitle: resolvedTitle,
+      sourceUrl: buildWikisourceUrl(resolvedTitle),
+      mode: 'inline',
+      charCount: plainText.replace(/\s/g, '').length,
+      blockCount: sectionBlocks.length,
+      blocks: sectionBlocks,
+      plainText,
+    });
+    order += 1;
+  }
+
+  return {
+    isMultiSection: chapters.length > 1,
+    chapters,
+  };
+}
+
+/**
  * Fetch from fixed Chinese Wikisource API with strict timeout, size cap,
  * and origin verification.
  */
@@ -396,7 +801,6 @@ async function fetchWikisourceApi(params) {
     }
   }
 
-  // Double-check host lock before sending outbound request
   if (url.origin !== WIKISOURCE_ORIGIN || url.pathname !== '/w/api.php') {
     return {
       ok: false,
@@ -422,7 +826,6 @@ async function fetchWikisourceApi(params) {
       },
     });
 
-    // Verify final URL after any upstream redirect stays strictly on zh.wikisource.org
     if (upstreamRes.url && !upstreamRes.url.startsWith(`${WIKISOURCE_ORIGIN}/`)) {
       return {
         ok: false,
@@ -461,7 +864,6 @@ async function fetchWikisourceApi(params) {
       };
     }
 
-    // Check Content-Length header early if present
     const declaredLength = Number(upstreamRes.headers.get('content-length'));
     if (Number.isFinite(declaredLength) && declaredLength > MAX_RESPONSE_BYTES) {
       return {
@@ -476,7 +878,6 @@ async function fetchWikisourceApi(params) {
       };
     }
 
-    // Stream-read body with strict byte cap
     const textBody = await readTextWithLimit(upstreamRes, MAX_RESPONSE_BYTES);
     if (textBody.exceeded) {
       return {
@@ -592,13 +993,57 @@ async function readTextWithLimit(response, maxBytes) {
 }
 
 /**
+ * Validate a Wikisource title query parameter.
+ */
+function validateTitleParam(rawTitle, startedAt) {
+  const title = (rawTitle ?? '').trim();
+  if (!title) {
+    return {
+      error: errorResponse({
+        status: 400,
+        stage: 'parameter_validation',
+        code: 'MISSING_TITLE',
+        message: '缺少页面标题参数（title 不能为空）。',
+        durationMs: Date.now() - startedAt,
+      }),
+    };
+  }
+
+  if (title.length > MAX_TITLE_LENGTH) {
+    return {
+      error: errorResponse({
+        status: 400,
+        stage: 'parameter_validation',
+        code: 'TITLE_TOO_LONG',
+        message: `页面标题过长，最多支持 ${MAX_TITLE_LENGTH} 个字符。`,
+        durationMs: Date.now() - startedAt,
+      }),
+    };
+  }
+
+  if (INVALID_TITLE_PATTERN.test(title)) {
+    return {
+      error: errorResponse({
+        status: 400,
+        stage: 'parameter_validation',
+        code: 'INVALID_TITLE',
+        message: '页面标题包含非法字符。',
+        durationMs: Date.now() - startedAt,
+      }),
+    };
+  }
+
+  return { title };
+}
+
+/**
  * Handler for GET /api/health
  */
 export async function handleHealthRequest(request, runtimeLabel = 'cloudflare-pages-functions') {
   if (request.method !== 'GET') {
     return errorResponse({
       status: 405,
-      stage: 'request_validation',
+      stage: 'parameter_validation',
       code: 'METHOD_NOT_ALLOWED',
       message: '仅支持 GET 请求。',
     });
@@ -615,10 +1060,6 @@ export async function handleHealthRequest(request, runtimeLabel = 'cloudflare-pa
 
 /**
  * Handler for GET /api/wikisource/search
- * Query params:
- *   - q: search keyword (required, 1..120 chars)
- *   - limit: results per page (optional, 1..20, default 10)
- *   - offset: pagination offset (optional, 0..500, default 0)
  */
 export async function handleWikisourceSearch(request, runtimeLabel = 'cloudflare-pages-functions') {
   const startedAt = Date.now();
@@ -778,8 +1219,7 @@ export async function handleWikisourceSearch(request, runtimeLabel = 'cloudflare
 
 /**
  * Handler for GET /api/wikisource/page
- * Query params:
- *   - title: Wikisource page title (required, 1..256 chars)
+ * Fetches and cleanly parses a single Wikisource page or chapter.
  */
 export async function handleWikisourcePage(request, runtimeLabel = 'cloudflare-pages-functions') {
   const startedAt = Date.now();
@@ -795,38 +1235,9 @@ export async function handleWikisourcePage(request, runtimeLabel = 'cloudflare-p
   }
 
   const url = new URL(request.url);
-  const rawTitle = url.searchParams.get('title') ?? '';
-  const title = rawTitle.trim();
-
-  if (!title) {
-    return errorResponse({
-      status: 400,
-      stage: 'parameter_validation',
-      code: 'MISSING_TITLE',
-      message: '缺少页面标题参数（title 不能为空）。',
-      durationMs: Date.now() - startedAt,
-    });
-  }
-
-  if (title.length > MAX_TITLE_LENGTH) {
-    return errorResponse({
-      status: 400,
-      stage: 'parameter_validation',
-      code: 'TITLE_TOO_LONG',
-      message: `页面标题过长，最多支持 ${MAX_TITLE_LENGTH} 个字符。`,
-      durationMs: Date.now() - startedAt,
-    });
-  }
-
-  if (INVALID_TITLE_PATTERN.test(title)) {
-    return errorResponse({
-      status: 400,
-      stage: 'parameter_validation',
-      code: 'INVALID_TITLE',
-      message: '页面标题包含非法字符。',
-      durationMs: Date.now() - startedAt,
-    });
-  }
+  const validated = validateTitleParam(url.searchParams.get('title'), startedAt);
+  if (validated.error) return validated.error;
+  const { title } = validated;
 
   const upstream = await fetchWikisourceApi({
     action: 'parse',
@@ -884,7 +1295,6 @@ export async function handleWikisourcePage(request, runtimeLabel = 'cloudflare-p
   const displayTitle = stripTags(parsed.displaytitle || resolvedTitle).trim() || resolvedTitle;
   const extracted = extractContentBlocks(parsed.text);
 
-  // Extract TOC sections from tocdata.sections
   const rawSections = Array.isArray(parsed.tocdata?.sections)
     ? parsed.tocdata.sections
     : [];
@@ -897,20 +1307,40 @@ export async function handleWikisourcePage(request, runtimeLabel = 'cloudflare-p
     }))
     .filter((sec) => sec.title.length > 0);
 
-  // Extract existing child subpages (e.g. 紅樓夢/第001回) from parsed links
+  // Preserve DOM reading order for subpages
   const prefix = `${resolvedTitle}/`;
+  const existingLinkSet = new Set();
   const rawLinks = Array.isArray(parsed.links) ? parsed.links : [];
+  for (const link of rawLinks) {
+    if (link?.ns === 0 && link?.exists === true && typeof link.title === 'string') {
+      existingLinkSet.add(link.title);
+    }
+  }
+
+  const cleanedBodyHtml = stripWikisourceChrome(parsed.text);
+  const bodyLinks = extractBodyWikiLinks(cleanedBodyHtml);
   const seenSubpages = new Set();
   const subpages = [];
 
-  for (const link of rawLinks) {
-    const linkTitle = typeof link?.title === 'string' ? link.title : '';
+  for (const bl of bodyLinks) {
     if (
-      link?.ns === 0 &&
-      link?.exists === true &&
-      linkTitle.startsWith(prefix) &&
-      !seenSubpages.has(linkTitle)
+      bl.target.startsWith(prefix) &&
+      existingLinkSet.has(bl.target) &&
+      !seenSubpages.has(bl.target)
     ) {
+      seenSubpages.add(bl.target);
+      subpages.push({
+        title: bl.target,
+        label: bl.label || bl.target.slice(prefix.length),
+        sourceUrl: buildWikisourceUrl(bl.target),
+      });
+    }
+    if (subpages.length >= MAX_CHAPTERS) break;
+  }
+
+  for (const linkTitle of existingLinkSet) {
+    if (subpages.length >= MAX_CHAPTERS) break;
+    if (linkTitle.startsWith(prefix) && !seenSubpages.has(linkTitle)) {
       seenSubpages.add(linkTitle);
       subpages.push({
         title: linkTitle,
@@ -918,7 +1348,6 @@ export async function handleWikisourcePage(request, runtimeLabel = 'cloudflare-p
         sourceUrl: buildWikisourceUrl(linkTitle),
       });
     }
-    if (subpages.length >= 200) break;
   }
 
   const isEmpty = extracted.blocks.length === 0 && subpages.length === 0;
@@ -943,6 +1372,7 @@ export async function handleWikisourcePage(request, runtimeLabel = 'cloudflare-p
       blockCount: extracted.blocks.length,
       truncated: extracted.truncated,
       blocks: extracted.blocks,
+      plainText: extracted.plainText,
       sections,
       subpages,
     },
@@ -953,6 +1383,282 @@ export async function handleWikisourcePage(request, runtimeLabel = 'cloudflare-p
       durationMs: Date.now() - startedAt,
       upstreamDurationMs: upstream.durationMs,
       responseBytes: upstream.bytes,
+      timestamp: new Date().toISOString(),
+    },
+  });
+}
+
+/**
+ * Handler for GET /api/wikisource/book
+ * Phase 2 structured book resolver:
+ * Extracts book title, authors, dynasty, revision metadata, detects single-page vs.
+ * multi-page vs. edition-index structures, and outputs ordered chapters & content.
+ */
+export async function handleWikisourceBook(request, runtimeLabel = 'cloudflare-pages-functions') {
+  const startedAt = Date.now();
+
+  if (request.method !== 'GET') {
+    return errorResponse({
+      status: 405,
+      stage: 'parameter_validation',
+      code: 'METHOD_NOT_ALLOWED',
+      message: '书籍解析接口仅支持 GET 请求。',
+      durationMs: Date.now() - startedAt,
+    });
+  }
+
+  const url = new URL(request.url);
+  const validated = validateTitleParam(url.searchParams.get('title'), startedAt);
+  if (validated.error) return validated.error;
+  const { title } = validated;
+
+  // Fetch parsed HTML + revision metadata in parallel for low latency
+  const [parseRes, revRes] = await Promise.all([
+    fetchWikisourceApi({
+      action: 'parse',
+      page: title,
+      prop: 'text|tocdata|displaytitle|revid|links|categories',
+      redirects: 1,
+      disableeditsection: 1,
+      disablelimitreport: 1,
+      format: 'json',
+      formatversion: 2,
+      utf8: 1,
+    }),
+    fetchWikisourceApi({
+      action: 'query',
+      titles: title,
+      redirects: 1,
+      prop: 'revisions',
+      rvprop: 'ids|timestamp|user|comment',
+      format: 'json',
+      formatversion: 2,
+      utf8: 1,
+    }),
+  ]);
+
+  if (!parseRes.ok) {
+    return errorResponse({
+      status: parseRes.status,
+      stage: parseRes.stage,
+      code: parseRes.code,
+      message: parseRes.message,
+      detail: parseRes.detail,
+      upstreamStatus: parseRes.upstreamStatus,
+      durationMs: parseRes.durationMs,
+    });
+  }
+
+  if (parseRes.data?.error) {
+    const mwCode = parseRes.data.error.code || 'MEDIAWIKI_API_ERROR';
+    const isNotFound = mwCode === 'missingtitle' || mwCode === 'nosuchpageid';
+    return errorResponse({
+      status: isNotFound ? 404 : 502,
+      stage: 'upstream_api_error',
+      code: mwCode,
+      message: isNotFound
+        ? `在中文维基文库中未找到书籍页面「${title}」。`
+        : '维基文库书籍解析接口返回错误。',
+      detail: parseRes.data.error.info || JSON.stringify(parseRes.data.error),
+      upstreamStatus: parseRes.upstreamStatus,
+      durationMs: parseRes.durationMs,
+    });
+  }
+
+  const parsed = parseRes.data?.parse;
+  if (!parsed || typeof parsed.text !== 'string') {
+    return errorResponse({
+      status: 502,
+      stage: 'response_parse',
+      code: 'EMPTY_PARSE_RESULT',
+      message: '维基文库未返回有效的书籍页面数据。',
+      upstreamStatus: parseRes.upstreamStatus,
+      durationMs: parseRes.durationMs,
+    });
+  }
+
+  const resolvedTitle = String(parsed.title || title);
+  const displayTitle = stripTags(parsed.displaytitle || resolvedTitle).trim() || resolvedTitle;
+  const parentBookTitle = resolvedTitle.includes('/')
+    ? resolvedTitle.split('/')[0]
+    : null;
+
+  // Categories
+  const categories = (Array.isArray(parsed.categories) ? parsed.categories : [])
+    .map((c) => String(c.category || '').replace(/_/g, ' ').trim())
+    .filter((c) => c.length > 0 && !/^\d+%$/.test(c));
+
+  // Header metadata (authors, dynasty, summary)
+  const headerMeta = extractHeaderMetadata(parsed.text, categories);
+
+  // Revision info (from parallel query call, graceful fallback to parse.revid)
+  let revision = {
+    revId: Number(parsed.revid || 0),
+    timestamp: null,
+    user: null,
+    comment: null,
+  };
+  if (revRes.ok && Array.isArray(revRes.data?.query?.pages)) {
+    const pageInfo = revRes.data.query.pages[0];
+    const latestRev = Array.isArray(pageInfo?.revisions) ? pageInfo.revisions[0] : null;
+    if (latestRev) {
+      revision = {
+        revId: Number(latestRev.revid || parsed.revid || 0),
+        timestamp: latestRev.timestamp ? String(latestRev.timestamp) : null,
+        user: latestRev.user ? String(latestRev.user) : null,
+        comment: latestRev.comment ? String(latestRev.comment) : null,
+      };
+    }
+  }
+
+  // Build existing namespace-0 links lookup
+  const existingMainLinks = new Set();
+  const rawLinks = Array.isArray(parsed.links) ? parsed.links : [];
+  for (const link of rawLinks) {
+    if (link?.ns === 0 && link?.exists === true && typeof link.title === 'string') {
+      existingMainLinks.add(link.title);
+    }
+  }
+
+  // Clean body & extract ordered links
+  const cleanedBodyHtml = stripWikisourceChrome(parsed.text);
+  const bodyLinks = extractBodyWikiLinks(cleanedBodyHtml);
+  const extracted = extractContentBlocks(parsed.text);
+
+  // 1. Collect ordered subpage chapters (e.g. 紅樓夢/第001回, 論語/學而第一)
+  const prefix = `${resolvedTitle}/`;
+  const seenTargets = new Set();
+  const subpageChapters = [];
+
+  for (const link of bodyLinks) {
+    if (
+      link.target.startsWith(prefix) &&
+      existingMainLinks.has(link.target) &&
+      !seenTargets.has(link.target)
+    ) {
+      seenTargets.add(link.target);
+      const suffix = link.target.slice(prefix.length);
+      subpageChapters.push({
+        id: `subpage:${link.target}`,
+        order: subpageChapters.length + 1,
+        title: link.label && link.label !== link.target ? link.label : suffix,
+        pageTitle: link.target,
+        sourceUrl: buildWikisourceUrl(link.target),
+        mode: 'subpage',
+        isCompilation: /全覽|全览|全文/.test(suffix),
+      });
+    }
+    if (subpageChapters.length >= MAX_CHAPTERS) break;
+  }
+
+  // Append any existing subpages that were missed in anchor scan
+  for (const linkTitle of existingMainLinks) {
+    if (subpageChapters.length >= MAX_CHAPTERS) break;
+    if (linkTitle.startsWith(prefix) && !seenTargets.has(linkTitle)) {
+      seenTargets.add(linkTitle);
+      const suffix = linkTitle.slice(prefix.length);
+      subpageChapters.push({
+        id: `subpage:${linkTitle}`,
+        order: subpageChapters.length + 1,
+        title: suffix,
+        pageTitle: linkTitle,
+        sourceUrl: buildWikisourceUrl(linkTitle),
+        mode: 'subpage',
+        isCompilation: /全覽|全览|全文/.test(suffix),
+      });
+    }
+  }
+
+  // 2. Detect edition/disambiguation index pages (e.g. 史記 版本页)
+  const isEditionCategory = categories.some((c) =>
+    /版本页|版本頁|消歧义|消歧義|版本消歧/.test(c),
+  );
+  const isEditionTitle = /的版本$/.test(displayTitle);
+  const editions = [];
+  if (subpageChapters.length === 0 && (isEditionCategory || isEditionTitle)) {
+    const seenEditions = new Set();
+    for (const link of bodyLinks) {
+      if (
+        existingMainLinks.has(link.target) &&
+        link.target !== resolvedTitle &&
+        !seenEditions.has(link.target)
+      ) {
+        seenEditions.add(link.target);
+        editions.push({
+          title: link.target,
+          label: link.label || link.target,
+          sourceUrl: buildWikisourceUrl(link.target),
+        });
+      }
+      if (editions.length >= 60) break;
+    }
+  }
+
+  // 3. Determine structure type and final chapters array
+  let structureType = 'single_page';
+  let chapters = [];
+
+  if (subpageChapters.length > 0) {
+    structureType = 'multi_page';
+    chapters = subpageChapters;
+  } else if (editions.length > 0) {
+    structureType = 'edition_index';
+    chapters = [];
+  } else {
+    const inlineResult = splitBlocksIntoInlineChapters(
+      resolvedTitle,
+      displayTitle,
+      extracted.blocks,
+    );
+    structureType = inlineResult.isMultiSection
+      ? 'single_page_sections'
+      : 'single_page';
+    chapters = inlineResult.chapters;
+  }
+
+  const authors = headerMeta.authors;
+  const authorText = authors.length > 0 ? authors.join('、') : '未注明作者';
+
+  return jsonResponse({
+    ok: true,
+    book: {
+      id: `zh-wikisource:${Number(parsed.pageid || 0) || resolvedTitle}`,
+      sourceId: 'zh-wikisource',
+      sourceName: '中文维基文库',
+      pageId: Number(parsed.pageid || 0),
+      requestedTitle: title,
+      title: resolvedTitle,
+      displayTitle,
+      parentBookTitle,
+      authors,
+      authorText,
+      dynasty: headerMeta.dynasty,
+      summary: headerMeta.summary,
+      categories,
+      structureType,
+      sourceUrl: buildWikisourceUrl(resolvedTitle),
+      redirects: Array.isArray(parsed.redirects)
+        ? parsed.redirects.map((r) => ({
+            from: String(r.from || ''),
+            to: String(r.to || ''),
+          }))
+        : [],
+      revision,
+      license: '公有领域 / CC BY-SA 4.0（具体版权声明以中文维基文库原页为准）',
+      overviewBlocks: structureType === 'multi_page' || structureType === 'edition_index'
+        ? extracted.blocks.slice(0, 40)
+        : [],
+      editions,
+      chapterCount: chapters.length,
+      chapters,
+    },
+    meta: {
+      runtime: runtimeLabel,
+      upstream: WIKISOURCE_API_URL,
+      upstreamStatus: parseRes.upstreamStatus,
+      durationMs: Date.now() - startedAt,
+      upstreamDurationMs: Math.max(parseRes.durationMs, revRes.durationMs || 0),
+      responseBytes: (parseRes.bytes || 0) + (revRes.bytes || 0),
       timestamp: new Date().toISOString(),
     },
   });

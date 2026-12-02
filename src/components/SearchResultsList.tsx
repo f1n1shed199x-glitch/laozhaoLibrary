@@ -19,8 +19,11 @@ interface SearchResultsListProps {
   error: DetailedApiError | null;
   selectedTitle: string | null;
   onSelectResult: (result: WikisourceSearchResult) => void;
+  onSelectParentBook?: (bookTitle: string) => void;
   onPageChange?: (nextOffset: number) => void;
   emptyPrompt?: string;
+  actionLabel?: string;
+  activeActionLabel?: string;
 }
 
 function formatBytes(bytes: number): string {
@@ -47,8 +50,11 @@ export function SearchResultsList({
   error,
   selectedTitle,
   onSelectResult,
+  onSelectParentBook,
   onPageChange,
   emptyPrompt = '点击上方按钮执行真实检索后，结果将显示在此处。',
+  actionLabel = '获取正文',
+  activeActionLabel = '正在查看',
 }: SearchResultsListProps) {
   if (loading) {
     return (
@@ -184,7 +190,7 @@ export function SearchResultsList({
                       }`}
                     >
                       <FileText className="w-3.5 h-3.5" aria-hidden="true" />
-                      <span>{isSelected ? '正在查看' : '获取正文'}</span>
+                      <span>{isSelected ? activeActionLabel : actionLabel}</span>
                     </button>
                   </div>
 
@@ -207,7 +213,17 @@ export function SearchResultsList({
 
                   <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5 text-xs text-[#78716C] tabular-nums">
                     <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                      <span>书名：{item.bookTitle}</span>
+                      {item.isSubpage && onSelectParentBook ? (
+                        <button
+                          type="button"
+                          onClick={() => onSelectParentBook(item.bookTitle)}
+                          className="text-[#1E3A5F] hover:underline font-medium whitespace-nowrap"
+                        >
+                          解析整书：{item.bookTitle}
+                        </button>
+                      ) : (
+                        <span>书名：{item.bookTitle}</span>
+                      )}
                       <span aria-hidden="true">·</span>
                       <span>约 {item.wordCount.toLocaleString('zh-CN')} 字</span>
                       <span aria-hidden="true">·</span>

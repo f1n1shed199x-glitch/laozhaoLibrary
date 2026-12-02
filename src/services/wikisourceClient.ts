@@ -2,6 +2,7 @@ import type {
   DetailedApiError,
   FailureStage,
   HealthResponse,
+  WikisourceBookResponse,
   WikisourcePageResponse,
   WikisourceSearchResponse,
 } from '../types/wikisource';
@@ -194,6 +195,24 @@ export async function fetchWikisourcePage(
   const { data, clientDurationMs, httpStatus } = await fetchSameOriginJson<
     Omit<WikisourcePageResponse, 'clientDurationMs' | 'httpStatus'>
   >(`/api/wikisource/page?${params.toString()}`, signal);
+
+  return {
+    ...data,
+    clientDurationMs,
+    httpStatus,
+  };
+}
+
+export async function fetchWikisourceBook(
+  title: string,
+  signal?: AbortSignal,
+): Promise<WikisourceBookResponse> {
+  const params = new URLSearchParams();
+  params.set('title', title.trim());
+
+  const { data, clientDurationMs, httpStatus } = await fetchSameOriginJson<
+    Omit<WikisourceBookResponse, 'clientDurationMs' | 'httpStatus'>
+  >(`/api/wikisource/book?${params.toString()}`, signal);
 
   return {
     ...data,

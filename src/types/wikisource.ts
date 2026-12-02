@@ -76,6 +76,7 @@ export interface WikisourcePageData {
   blockCount: number;
   truncated: boolean;
   blocks: ContentBlock[];
+  plainText?: string;
   sections: WikisourceSection[];
   subpages: WikisourceSubpage[];
 }
@@ -86,6 +87,118 @@ export interface WikisourcePageResponse {
   meta: ProxyMeta;
   clientDurationMs: number;
   httpStatus: number;
+}
+
+export type BookStructureType =
+  | 'multi_page'
+  | 'single_page_sections'
+  | 'single_page'
+  | 'edition_index';
+
+export interface BookRevision {
+  revId: number;
+  timestamp: string | null;
+  user: string | null;
+  comment: string | null;
+}
+
+export interface BookEditionLink {
+  title: string;
+  label: string;
+  sourceUrl: string;
+}
+
+export interface StructuredChapter {
+  id: string;
+  order: number;
+  title: string;
+  pageTitle: string;
+  sourceUrl: string;
+  mode: 'subpage' | 'inline';
+  isCompilation?: boolean;
+  charCount?: number;
+  blockCount?: number;
+  blocks?: ContentBlock[];
+  plainText?: string;
+}
+
+export interface StructuredBook {
+  id: string;
+  sourceId: string;
+  sourceName: string;
+  pageId: number;
+  requestedTitle: string;
+  title: string;
+  displayTitle: string;
+  parentBookTitle: string | null;
+  authors: string[];
+  authorText: string;
+  dynasty: string | null;
+  summary: string | null;
+  categories: string[];
+  structureType: BookStructureType;
+  sourceUrl: string;
+  redirects: Array<{ from: string; to: string }>;
+  revision: BookRevision;
+  license: string;
+  overviewBlocks: ContentBlock[];
+  editions: BookEditionLink[];
+  chapterCount: number;
+  chapters: StructuredChapter[];
+}
+
+export interface WikisourceBookResponse {
+  ok: true;
+  book: StructuredBook;
+  meta: ProxyMeta;
+  clientDurationMs: number;
+  httpStatus: number;
+}
+
+export interface LoadedChapterContent {
+  chapterId: string;
+  pageTitle: string;
+  title: string;
+  sourceUrl: string;
+  revId: number;
+  charCount: number;
+  blockCount: number;
+  truncated: boolean;
+  blocks: ContentBlock[];
+  plainText: string;
+  fetchedAt: string;
+  clientDurationMs: number;
+  upstreamDurationMs: number;
+}
+
+export interface StructuredBookOutput {
+  id: string;
+  source: {
+    id: string;
+    name: string;
+    url: string;
+    license: string;
+    revision: BookRevision;
+  };
+  title: string;
+  authors: string[];
+  authorText: string;
+  dynasty: string | null;
+  summary: string | null;
+  structureType: BookStructureType;
+  totalChapters: number;
+  loadedChapters: number;
+  totalLoadedChars: number;
+  chapters: Array<{
+    order: number;
+    title: string;
+    pageTitle: string;
+    sourceUrl: string;
+    status: 'loaded' | 'pending';
+    charCount: number;
+    content: string | null;
+    blocks: ContentBlock[] | null;
+  }>;
 }
 
 export interface HealthResponse {

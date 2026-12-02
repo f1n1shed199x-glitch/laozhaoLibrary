@@ -4,6 +4,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   handleHealthRequest,
+  handleWikisourceBook,
   handleWikisourcePage,
   handleWikisourceSearch,
 } from './shared/wikisourceProxy.js';
@@ -63,6 +64,10 @@ async function startServer() {
 
   app.all('/api/wikisource/search', (req, res) => {
     void bridgeWebHandler(req, res, handleWikisourceSearch);
+  });
+
+  app.all('/api/wikisource/book', (req, res) => {
+    void bridgeWebHandler(req, res, handleWikisourceBook);
   });
 
   app.all('/api/wikisource/page', (req, res) => {
