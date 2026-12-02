@@ -46,17 +46,17 @@ interface UnifiedReadableSearchWorkspaceProps {
   localBooks: LocalBookRecord[];
   onSavedToShelf: (book: LocalBookRecord) => void;
   onOpenLocalBook: (book: LocalBookRecord) => void;
+  onOpenInCustomBrowser: (url: string) => void;
 }
 
 type ReadingModeFilter = 'all' | UnifiedReadingMode;
 
-const QUICK_EXAMPLES = ['红楼梦', '论语', '史记', 'Pride and Prejudice'];
-
 const READING_MODE_TABS: Array<{ id: ReadingModeFilter; label: string }> = [
-  { id: 'all', label: '全部可读' },
-  { id: 'in_app_fulltext', label: '站内直接读正文' },
-  { id: 'official_online_read', label: '官方免费在线阅览' },
-  { id: 'open_public_ebook', label: '公开域免费阅读 / 下载' },
+  { id: 'all', label: '全部结果' },
+  { id: 'in_app_fulltext', label: '站内直读' },
+  { id: 'web_discovery', label: '全网结果' },
+  { id: 'official_online_read', label: '国图在线' },
+  { id: 'open_public_ebook', label: '公开域全本' },
   { id: 'local_offline', label: '本机书架' },
 ];
 
@@ -70,6 +70,18 @@ function getReadingModeTone(mode: UnifiedReadingMode): string {
       return 'text-[#15803D]';
     case 'official_online_read':
       return 'text-[#1E3A5F]';
+    case 'web_discovery':
+      return 'text-[#9A3412]';
+  }
+}
+
+function isSafeWebUrl(raw: string | null | undefined): boolean {
+  if (!raw) return false;
+  try {
+    const u = new URL(raw);
+    return u.protocol === 'http:' || u.protocol === 'https:';
+  } catch {
+    return false;
   }
 }
 
@@ -94,13 +106,14 @@ export function UnifiedReadableSearchWorkspace({
   localBooks,
   onSavedToShelf,
   onOpenLocalBook,
+  onOpenInCustomBrowser,
 }: UnifiedReadableSearchWorkspaceProps) {
   const wikisourceConnector = useMemo(
     () => getBookSource(DEFAULT_BOOK_SOURCE_ID),
     [],
   );
 
-  const [queryInput, setQueryInput] = useState('红楼梦');
+  const [queryInput, setQueryInput] = useState('');
   const [searching, setSearching] = useState(false);
   const [searchResult, setSearchResult] =
     useState<UnifiedReadableSearchResult | null>(null);
@@ -380,6 +393,7 @@ export function UnifiedReadableSearchWorkspace({
       in_app_fulltext: 0,
       official_online_read: 0,
       open_public_ebook: 0,
+      web_discovery: 0,
     };
     if (!searchResult) return counts;
     counts.all = searchResult.items.length;
@@ -412,22 +426,17 @@ export function UnifiedReadableSearchWorkspace({
         aria-label="一键搜可读正文"
         className="bg-white border border-[#E6E1D8] rounded-lg p-5 sm:p-6 space-y-4"
       >
-        <div className="space-y-1">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <h2 className="font-serif text-lg sm:text-xl font-semibold text-[#1C1917] flex items-center gap-2">
-              <Sparkles
-                className="w-4 h-4 text-[#1E3A5F] shrink-0"
-                aria-hidden="true"
-              />
-              <span>一键搜可读正文（不区分平台）</span>
-            </h2>
-            <span className="text-xs text-[#78716C]">
-              自动过滤仅含书目、需付费或馆内授权的不可读条目
-            </span>
-          </div>
-          <p className="text-xs sm:text-sm text-[#57534E] leading-relaxed">
-            只需输入书名或作者，一次性同时搜索您的本地书架、中文维基文库（站内直读全文）、国家图书馆免费古籍与民国图书、以及 Open Library 公开域全本。
-          </p>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="font-serif text-lg font-semibold text-[#1C1917] flex items-center gap-2">
+            <Sparkles
+              className="w-4 h-4 text-[#1E3A5F] shrink-0"
+              aria-hidden="true"
+            />
+            <span>一键搜全本</span>
+          </h2>
+          <span className="text-xs text-[#78716C]">
+            同时搜索本地书架、公开图书馆与全网网页
+          </span>
         </div>
 
         <form onSubmit={handleSubmit} className="flex flex-col sm:flex-row gap-2.5">
@@ -464,23 +473,6 @@ export function UnifiedReadableSearchWorkspace({
             )}
           </button>
         </form>
-
-        <div className="flex flex-wrap items-center gap-2 text-xs text-[#78716C]">
-          <span>快速体验：</span>
-          {QUICK_EXAMPLES.map((word) => (
-            <button
-              key={word}
-              type="button"
-              onClick={() => {
-                setQueryInput(word);
-                void runUnifiedSearch(word);
-              }}
-              className="px-2.5 py-1 text-xs font-medium text-[#44403C] bg-[#F5F2EB] hover:bg-[#EAE5DA] hover:text-[#1C1917] rounded transition-colors whitespace-nowrap"
-            >
-              {word}
-            </button>
-          ))}
-        </div>
 
         {/* Unboxed Multi-Source Summary Strip */}
         {searchResult && !searching && (
@@ -598,10 +590,10 @@ export function UnifiedReadableSearchWorkspace({
                 aria-hidden="true"
               />
               <p className="text-sm font-medium text-[#1C1917]">
-                输入书名开始跨平台一键找书
+                输入书名或作者开始搜索
               </p>
               <p className="text-xs text-[#78716C] leading-relaxed max-w-sm mx-auto">
-                无需关心书在哪个网站——点击上方「一键搜全本」或任意示例关键词，直接筛出能读正文的合法版本。
+                同时检索本地书架、公开图书馆与全网网页，并按相关度排序展示。
               </p>
             </div>
           ) : filteredItems.length === 0 ? (
@@ -637,7 +629,9 @@ export function UnifiedReadableSearchWorkspace({
                             ? '立即阅读'
                             : item.sourceId === 'wikisource'
                               ? '读正文'
-                              : '查看入口'}
+                              : item.sourceId === 'web'
+                                ? '打开网页'
+                                : '查看入口'}
                         </span>
                       </div>
 
@@ -686,7 +680,9 @@ export function UnifiedReadableSearchWorkspace({
             <h3 className="text-sm font-semibold text-[#1C1917]">
               {selectedItem?.sourceId === 'wikisource'
                 ? '站内正文阅读与离线收藏'
-                : '官方阅读入口与书目详情'}
+                : selectedItem?.sourceId === 'web'
+                  ? '全网搜索结果预览'
+                  : '官方阅读入口与书目详情'}
             </h3>
             {selectedItem && (
               <span className="text-xs text-[#78716C] truncate max-w-[60%]">
@@ -1106,6 +1102,63 @@ export function UnifiedReadableSearchWorkspace({
                   </p>
                 </div>
               ) : null}
+            </div>
+          ) : selectedItem.sourceId === 'web' && selectedItem.webItem ? (
+            <div className="bg-white border border-[#E6E1D8] rounded-lg p-5 sm:p-6 space-y-5">
+              <button
+                type="button"
+                onClick={() => setMobileDetailOpen(false)}
+                className="lg:hidden inline-flex items-center gap-1.5 text-xs font-medium text-[#1E3A5F]"
+              >
+                <ArrowLeft className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>返回搜索结果</span>
+              </button>
+
+              <div className="space-y-1.5">
+                <p className="text-xs font-medium text-[#9A3412]">
+                  全网检索 · {selectedItem.webItem.hostname}
+                </p>
+                <h4 className="font-serif text-xl sm:text-2xl font-semibold text-[#1C1917] leading-snug">
+                  {selectedItem.webItem.title}
+                </h4>
+                <p className="text-xs font-mono text-[#78716C] break-all">
+                  {selectedItem.webItem.url}
+                </p>
+              </div>
+
+              {selectedItem.webItem.snippet && (
+                <p className="text-sm text-[#44403C] leading-relaxed">
+                  {selectedItem.webItem.snippet}
+                </p>
+              )}
+
+              <div className="flex flex-wrap items-center gap-2.5 pt-2">
+                {isSafeWebUrl(selectedItem.webItem.url) && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMobileDetailOpen(false);
+                        onOpenInCustomBrowser(selectedItem.webItem!.url);
+                      }}
+                      className="inline-flex items-center gap-1.5 px-5 min-h-[42px] text-sm font-medium text-white bg-[#1E3A5F] hover:bg-[#162C49] rounded-md transition-colors whitespace-nowrap"
+                    >
+                      <BookOpen className="w-4 h-4" aria-hidden="true" />
+                      <span>在内置浏览器打开阅读</span>
+                    </button>
+
+                    <a
+                      href={selectedItem.webItem.url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1.5 px-4 min-h-[42px] text-sm font-medium text-[#1C1917] bg-white border border-[#DDD6CA] hover:border-[#1E3A5F] hover:text-[#1E3A5F] rounded-md transition-colors whitespace-nowrap"
+                    >
+                      <ExternalLink className="w-4 h-4" aria-hidden="true" />
+                      <span>新标签页打开</span>
+                    </a>
+                  </>
+                )}
+              </div>
             </div>
           ) : null}
         </div>

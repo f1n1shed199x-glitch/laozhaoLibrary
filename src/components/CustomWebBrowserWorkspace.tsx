@@ -55,12 +55,14 @@ interface CustomWebBrowserWorkspaceProps {
   existingBooks: LocalBookRecord[];
   onSavedToShelf: (book: LocalBookRecord) => void;
   onOpenLocalBook: (book: LocalBookRecord) => void;
+  externalUrlRequest?: { url: string; nonce: number } | null;
 }
 
 export function CustomWebBrowserWorkspace({
   existingBooks,
   onSavedToShelf,
   onOpenLocalBook,
+  externalUrlRequest,
 }: CustomWebBrowserWorkspaceProps) {
   const [sites, setSites] = useState<CustomWebSite[]>(() => loadCustomSites());
   const [activeSiteId, setActiveSiteId] = useState<string | null>(null);
@@ -231,6 +233,18 @@ export function CustomWebBrowserWorkspace({
     },
     [historyIndex, inspectUrl],
   );
+
+  const lastExternalNonceRef = useRef<number | null>(null);
+  useEffect(() => {
+    if (
+      externalUrlRequest &&
+      externalUrlRequest.url &&
+      externalUrlRequest.nonce !== lastExternalNonceRef.current
+    ) {
+      lastExternalNonceRef.current = externalUrlRequest.nonce;
+      navigateTo(externalUrlRequest.url, { siteId: null });
+    }
+  }, [externalUrlRequest, navigateTo]);
 
   const handleAddressSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -528,15 +542,10 @@ export function CustomWebBrowserWorkspace({
         className="bg-white border border-[#E6E1D8] rounded-lg p-4 sm:p-5 space-y-3.5"
       >
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="space-y-0.5">
-            <h2 className="font-serif text-base sm:text-lg font-semibold text-[#1C1917] flex items-center gap-2">
-              <Globe className="w-4 h-4 text-[#1E3A5F] shrink-0" aria-hidden="true" />
-              <span>自定义网页搜索与内置浏览</span>
-            </h2>
-            <p className="text-xs text-[#57534E]">
-              可输入任意网站网址直接打开、使用网站自带搜索框与分页，也可随时将喜欢的页面正文转存到书架。
-            </p>
-          </div>
+          <h2 className="font-serif text-base sm:text-lg font-semibold text-[#1C1917] flex items-center gap-2">
+            <Globe className="w-4 h-4 text-[#1E3A5F] shrink-0" aria-hidden="true" />
+            <span>自定义网页</span>
+          </h2>
           <button
             type="button"
             onClick={() => openAddSiteForm(false)}
@@ -944,12 +953,12 @@ export function CustomWebBrowserWorkspace({
             <div className="flex items-center justify-between gap-3">
               <div>
                 <h3 className="text-sm font-semibold text-[#1C1917]">
-                  将当前网页转入本地书架（可选增强）
+                  转入本地书架
                 </h3>
                 <p className="text-xs text-[#57534E] mt-0.5 tabular-nums">
                   {pageData && pageData.blocks.length > 0
-                    ? `已识别 ${pageData.blocks.length} 段可读内容（约 ${pageData.totalChars.toLocaleString('zh-CN')} 字），保存后可在「我的书架」离线阅读。`
-                    : '该页面未提取到长段正文，仍可将其保存为书目/网页收藏卡片。'}
+                    ? `已识别 ${pageData.blocks.length} 段（约 ${pageData.totalChars.toLocaleString('zh-CN')} 字）`
+                    : '将以网页书目卡片形式保存'}
                 </p>
               </div>
               <button

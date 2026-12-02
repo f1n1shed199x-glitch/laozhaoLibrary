@@ -99,23 +99,20 @@ export function LibraryShelfView({
     <div className="space-y-6">
       {/* Header Summary Strip */}
       <section className="bg-white border border-[#E6E1D8] rounded-lg p-5 sm:p-6 flex flex-col md:flex-row md:items-end justify-between gap-4">
-        <div className="space-y-1.5">
-          <p className="text-xs font-medium text-[#78716C]">
-            第三阶段 · 浏览器 IndexedDB 持久化书架
-          </p>
+        <div className="space-y-1">
           <h2 className="font-serif text-xl sm:text-2xl font-semibold text-[#1C1917]">
-            个人本地藏书架
+            我的书架
           </h2>
           <p className="text-xs sm:text-sm text-[#57534E] tabular-nums">
-            共 {books.length} 本藏书
+            共 {books.length} 本
             <span className="mx-2 text-[#D6D0C4]" aria-hidden="true">·</span>
-            已持久化 {(stats?.chapterCount ?? 0).toLocaleString('zh-CN')} 章正文
+            {(stats?.chapterCount ?? 0).toLocaleString('zh-CN')} 章
             <span className="mx-2 text-[#D6D0C4]" aria-hidden="true">·</span>
             约 {(stats?.totalChars ?? 0).toLocaleString('zh-CN')} 字
             {stats?.usageBytes !== null && stats?.usageBytes !== undefined && (
               <>
                 <span className="mx-2 text-[#D6D0C4]" aria-hidden="true">·</span>
-                本地空间 {formatUsage(stats.usageBytes)}
+                {formatUsage(stats.usageBytes)}
               </>
             )}
           </p>
@@ -218,17 +215,17 @@ export function LibraryShelfView({
       {loading ? (
         <div className="bg-white border border-[#E6E1D8] rounded-lg p-12 flex items-center justify-center gap-2.5 text-sm text-[#57534E]">
           <Loader2 className="w-4 h-4 animate-spin text-[#1E3A5F]" aria-hidden="true" />
-          <span>正在加载本地 IndexedDB 书库…</span>
+          <span>正在加载书架…</span>
         </div>
       ) : books.length === 0 ? (
         <div className="bg-white border border-[#E6E1D8] rounded-lg px-6 py-16 text-center space-y-4">
           <BookMarked className="w-9 h-9 mx-auto text-[#A8A29E]" aria-hidden="true" />
           <div className="space-y-1.5 max-w-md mx-auto">
             <h3 className="font-serif text-lg font-semibold text-[#1C1917]">
-              本地书架还没有藏书
+              书架还是空的
             </h3>
             <p className="text-xs sm:text-sm text-[#57534E] leading-relaxed">
-              你可以直接上传设备中的 EPUB 或 TXT 电子书，也可以在「书源检索」中将中文维基文库的公开典籍导入到本地书架。所有数据仅保存在当前浏览器的 IndexedDB 中，刷新或重开浏览器依然保留。
+              上传 EPUB / TXT 电子书，或在线搜索并保存到本机离线阅读。
             </p>
           </div>
           <div className="flex flex-wrap items-center justify-center gap-2.5 pt-1">

@@ -11,7 +11,6 @@ import {
   Loader2,
   RefreshCw,
   Search,
-  ShieldCheck,
 } from 'lucide-react';
 import {
   DEFAULT_BOOK_CATEGORIES,
@@ -27,7 +26,6 @@ import { ACCESS_POLICY_META } from '../sources/nlcProvider';
 import {
   buildOpenLibraryLocalBookId,
   saveOpenLibraryToShelf,
-  ZLIB_COMPLIANCE_ASSESSMENT,
 } from '../sources/openLibraryProvider';
 import { getBook } from '../storage/libraryDb';
 import type {
@@ -64,17 +62,6 @@ const MODE_OPTIONS: Array<{
     label: '作者检索',
     placeholder: '输入中英文作者名（如：刘慈欣、鲁迅、Jane Austen）',
   },
-];
-
-const QUICK_TESTS: Array<{
-  label: string;
-  query: string;
-  mode: OpenLibrarySearchMode;
-}> = [
-  { label: 'Three Body Problem', query: 'Three Body Problem', mode: 'keyword' },
-  { label: '红楼梦', query: '红楼梦', mode: 'keyword' },
-  { label: 'ISBN 9787532516117', query: '9787532516117', mode: 'isbn' },
-  { label: 'Pride and Prejudice（公开域）', query: 'Pride and Prejudice', mode: 'keyword' },
 ];
 
 function toOlError(err: unknown): OpenLibraryDetailedError {
@@ -255,39 +242,6 @@ export function OpenCatalogWorkspace({
 
   return (
     <div className="space-y-6">
-      {/* Stage E: Z-Library Compliance & Legal Alternative Disclosure */}
-      <section
-        aria-label="阶段 E：Z-Library 合规评估与替代接入说明"
-        className="bg-white border border-[#E6E1D8] rounded-lg p-5 space-y-3.5"
-      >
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div className="space-y-1">
-            <div className="flex items-center gap-2 text-sm font-semibold text-[#1C1917]">
-              <ShieldCheck
-                className="w-4 h-4 text-[#1E3A5F] shrink-0"
-                aria-hidden="true"
-              />
-              <span>阶段 E 评估结论：Z-Library 合规边界与国际开放书目替代方案</span>
-            </div>
-            <p className="text-xs text-[#57534E]">
-              结论：<strong className="font-medium text-[#1C1917]">{ZLIB_COMPLIANCE_ASSESSMENT.decision}</strong>
-            </p>
-          </div>
-          <span className="text-xs font-mono text-[#78716C] shrink-0">
-            openlibrary.org · 官方公开 JSON API
-          </span>
-        </div>
-
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4 pt-2 border-t border-[#EFECE6] text-xs leading-relaxed">
-          {ZLIB_COMPLIANCE_ASSESSMENT.reasons.map((item) => (
-            <div key={item.title} className="space-y-1">
-              <p className="font-semibold text-[#1C1917]">{item.title}</p>
-              <p className="text-[#57534E]">{item.detail}</p>
-            </div>
-          ))}
-        </div>
-      </section>
-
       {/* Open Library International Catalog & ISBN Search Controls */}
       <section
         aria-label="Open Library 国际开放书目检索"
@@ -372,24 +326,6 @@ export function OpenCatalogWorkspace({
             {searchLoading ? '检索中…' : '检索国际书目'}
           </button>
         </form>
-
-        <div className="flex flex-wrap items-center gap-2 text-xs text-[#78716C]">
-          <span>快速验证示例：</span>
-          {QUICK_TESTS.map((sample) => (
-            <button
-              key={sample.label}
-              type="button"
-              onClick={() => {
-                setMode(sample.mode);
-                setSearchInput(sample.query);
-                void executeSearch(sample.query, sample.mode, lang, 1);
-              }}
-              className="px-2.5 py-1 text-xs font-medium text-[#44403C] bg-[#F5F2EB] hover:bg-[#EAE5DA] hover:text-[#1C1917] rounded transition-colors whitespace-nowrap"
-            >
-              {sample.label}
-            </button>
-          ))}
-        </div>
       </section>
 
       {/* Results Split */}
@@ -753,11 +689,8 @@ export function OpenCatalogWorkspace({
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div className="space-y-0.5">
                     <h4 className="text-xs font-semibold text-[#1C1917]">
-                      收藏书目到个人本地书架（IndexedDB）
+                      收藏到书架
                     </h4>
-                    <p className="text-xs text-[#78716C]">
-                      保存书名、作者、ISBN、出版社与官方链接；便于统一管理并关联您合法取得的本地电子书。
-                    </p>
                   </div>
 
                   {existingLocalBook ? (

@@ -1,0 +1,23 @@
+name = "cf-browser-run-lab"
+main = "src/index.ts"
+compatibility_date = "2025-09-15"
+compatibility_flags = ["nodejs_compat"]
+
+# Cloudflare Browser Run (formerly Browser Rendering) Workers Binding
+[browser]
+binding = "MYBROWSER"
+
+# Isolated per-user stateful session coordinator (SQLite-backed DO works on both Free & Paid plans)
+[[durable_objects.bindings]]
+name = "BROWSER_SESSION_DO"
+class_name = "BrowserSessionDO"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["BrowserSessionDO"]
+
+[vars]
+# Default idle auto-release timeout (ms): 10 minutes (Cloudflare max keep_alive is 1,200,000 ms = 20 min)
+DEFAULT_KEEP_ALIVE_MS = "600000"
+# Hard upper cap for a single test session (ms): 35 minutes (enough for a 30-min stability test on Paid plan)
+MAX_SESSION_LIFETIME_MS = "2100000"

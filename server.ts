@@ -23,6 +23,9 @@ import {
 } from './shared/networkGuard.js';
 import { handleWebClipperExtract } from './shared/webClipper.js';
 import { handleWebBrowseRequest } from './shared/webBrowserHelper.js';
+import { handleWebSearch } from './shared/webSearchProxy.js';
+import { handleTtsRequest } from './shared/ttsProxy.js';
+import { handleTranslateRequest } from './shared/translateProxy.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -99,8 +102,14 @@ async function bridgeWebHandler(
     webResponse.headers.forEach((value, key) => {
       res.setHeader(key, value);
     });
-    const bodyText = await webResponse.text();
-    res.send(bodyText);
+    const ct = (webResponse.headers.get('content-type') || '').toLowerCase();
+    if (ct.startsWith('audio/') || ct.includes('octet-stream')) {
+      const buf = Buffer.from(await webResponse.arrayBuffer());
+      res.send(buf);
+    } else {
+      const bodyText = await webResponse.text();
+      res.send(bodyText);
+    }
   } catch (err) {
     res.status(500).json({
       ok: false,
@@ -170,6 +179,22 @@ async function startServer() {
       handleWebBrowseRequest(webReq, runtime, {
         dnsCheck: nodeDnsSafetyCheck,
       }),
+    );
+  });
+
+  app.all('/api/search/web', (req, res) => {
+    void bridgeWebHandler(req, res, handleWebSearch);
+  });
+
+  app.all('/api/tts', (req, res) => {
+    void bridgeWebHandler(req, res, (webReq) =>
+      handleTtsRequest(webReq, process.env),
+    );
+  });
+
+  app.all('/api/translate', (req, res) => {
+    void bridgeWebHandler(req, res, (webReq) =>
+      handleTranslateRequest(webReq, process.env),
     );
   });
 

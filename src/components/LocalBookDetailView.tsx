@@ -42,6 +42,7 @@ import { BookCoverArt } from './BookCoverArt';
 interface LocalBookDetailViewProps {
   book: LocalBookRecord;
   onBack: () => void;
+  onStartReading?: () => void;
   onBookUpdated: (updated: LocalBookRecord) => void;
   onBookDeleted: (bookId: string) => void;
 }
@@ -71,6 +72,7 @@ function formatSize(bytes: number | null): string {
 export function LocalBookDetailView({
   book,
   onBack,
+  onStartReading,
   onBookUpdated,
   onBookDeleted,
 }: LocalBookDetailViewProps) {
@@ -383,14 +385,25 @@ export function LocalBookDetailView({
     <div className="space-y-5">
       {/* Top Back & Action Strip */}
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <button
-          type="button"
-          onClick={onBack}
-          className="inline-flex items-center gap-1.5 text-sm font-medium text-[#1E3A5F] hover:underline min-h-[40px] whitespace-nowrap"
-        >
-          <ArrowLeft className="w-4 h-4" aria-hidden="true" />
-          <span>返回我的书架</span>
-        </button>
+        <div className="flex items-center gap-3">
+          <button
+            type="button"
+            onClick={onBack}
+            className="inline-flex items-center gap-1.5 text-sm font-medium text-[#1E3A5F] hover:underline min-h-[40px] whitespace-nowrap"
+          >
+            <ArrowLeft className="w-4 h-4" aria-hidden="true" />
+            <span>返回我的书架</span>
+          </button>
+          {onStartReading && book.loadedChapterCount > 0 && (
+            <button
+              type="button"
+              onClick={onStartReading}
+              className="inline-flex items-center gap-1.5 px-3.5 min-h-[36px] text-xs font-medium text-white bg-[#1E3A5F] hover:bg-[#162C49] rounded-md transition-colors whitespace-nowrap"
+            >
+              <span>开始阅读</span>
+            </button>
+          )}
+        </div>
 
         <div className="flex flex-wrap items-center gap-2">
           <button
@@ -743,17 +756,17 @@ export function LocalBookDetailView({
               <span className="inline-flex items-center gap-2 text-[#1E3A5F]">
                 <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
                 <span>
-                  正在补抓并写入 IndexedDB：{fetchProgress.done}/
+                  正在补全章节：{fetchProgress.done}/
                   {fetchProgress.total}（{fetchProgress.currentTitle}）
                 </span>
               </span>
             ) : (
               <span>
-                本书尚有{' '}
+                尚有{' '}
                 <strong className="font-mono text-[#1C1917]">
                   {pendingWikisourceCount}
                 </strong>{' '}
-                章目录已建立但正文未离线下载，可随时按批补全到本地数据库。
+                章未下载正文
               </span>
             )}
           </div>
@@ -808,10 +821,10 @@ export function LocalBookDetailView({
       {book.format === 'catalog' && chaptersMeta.length === 0 ? (
         <section className="bg-white border border-[#E6E1D8] rounded-lg p-6 space-y-3">
           <h3 className="font-serif text-base font-semibold text-[#1C1917]">
-            外部馆藏书目记录（暂无本地正文文件）
+            外部书目收藏
           </h3>
           <p className="text-xs sm:text-sm text-[#57534E] leading-relaxed">
-            该条目来自{book.sourceName}公开书目。本站严格遵守来源访问政策，不抓取或下载受版权或借阅限制的正文。您可以点击下方官方链接前往原站查看；后续架构升级后还可将此书目与您合法取得的本地 EPUB / PDF / TXT 文件关联。
+            来源：{book.sourceName}。点击下方链接前往原站查看。
           </p>
           <div className="flex flex-wrap items-center gap-2.5 pt-1">
             {safeOnlineReadUrl && (
@@ -847,7 +860,7 @@ export function LocalBookDetailView({
           <div className="px-4 py-3 border-b border-[#EFECE6] bg-[#FCFBF8] space-y-2.5">
             <div className="flex items-center justify-between text-xs">
               <h3 className="font-semibold text-[#1C1917]">
-                本地章节目录（IndexedDB）
+                目录
               </h3>
               <span className="font-mono tabular-nums text-[#78716C]">
                 {filteredChapters.length} / {chaptersMeta.length}
@@ -925,7 +938,7 @@ export function LocalBookDetailView({
         >
           <div className="px-5 py-3 border-b border-[#EFECE6] bg-[#FCFBF8] flex items-center justify-between gap-3">
             <span className="text-xs font-medium text-[#57534E]">
-              离线正文检视（数据直接读取自浏览器 IndexedDB）
+              正文阅读
             </span>
             {chaptersMeta.length > 1 && activeIdx !== -1 && (
               <div className="flex items-center gap-1.5">
@@ -963,7 +976,7 @@ export function LocalBookDetailView({
             {loadingChapter ? (
               <div className="py-10 flex items-center gap-2 text-sm text-[#57534E]">
                 <Loader2 className="w-4 h-4 animate-spin text-[#1E3A5F]" aria-hidden="true" />
-                <span>正在从 IndexedDB 读取章节正文…</span>
+                <span>正在加载章节…</span>
               </div>
             ) : !activeChapter ? (
               <p className="py-10 text-center text-sm text-[#78716C]">

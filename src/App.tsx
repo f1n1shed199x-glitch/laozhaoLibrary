@@ -8,6 +8,7 @@ import {
   Search,
 } from 'lucide-react';
 import { BookDetailWorkspace } from './components/BookDetailWorkspace';
+import { BookReaderView } from './components/BookReaderView';
 import { DiagnosticPanel } from './components/DiagnosticPanel';
 import { LibraryShelfView } from './components/LibraryShelfView';
 import { LocalBookDetailView } from './components/LocalBookDetailView';
@@ -18,6 +19,7 @@ import { PageContentViewer } from './components/PageContentViewer';
 import { CustomWebBrowserWorkspace } from './components/CustomWebBrowserWorkspace';
 import { SearchResultsList } from './components/SearchResultsList';
 import { UnifiedReadableSearchWorkspace } from './components/UnifiedReadableSearchWorkspace';
+import { seedDemoBooksIfNeeded } from './library/demoBooks';
 import type {
   LibraryStorageStats,
   LocalBookRecord,
@@ -52,7 +54,6 @@ type ActiveTab = 'shelf' | 'catalog' | 'clipper' | 'diagnostics';
 
 const UNIFIED_SEARCH_SOURCE_ID = 'unified-readable';
 const DEFAULT_TEST_KEYWORD = '红楼梦';
-const QUICK_KEYWORDS = ['红楼梦', '论语', '史记', '红楼梦考证'];
 const PAGE_SIZE = 10;
 
 function createInitialReport(): DiagnosticReport {
@@ -128,7 +129,18 @@ export default function App() {
   const [shelfLoading, setShelfLoading] = useState(true);
   const [selectedLocalBook, setSelectedLocalBook] =
     useState<LocalBookRecord | null>(null);
+  const [shelfViewMode, setShelfViewMode] = useState<'reader' | 'manage'>('reader');
+  const [pendingBrowserRequest, setPendingBrowserRequest] = useState<{
+    url: string;
+    nonce: number;
+  } | null>(null);
   const [importModalOpen, setImportModalOpen] = useState(false);
+
+  const openLocalBook = useCallback((book: LocalBookRecord) => {
+    setSelectedLocalBook(book);
+    setShelfViewMode(book.loadedChapterCount > 0 ? 'reader' : 'manage');
+    setActiveTab('shelf');
+  }, []);
 
   // Phase 2: Book Search & Structured Book Parsing state
   const [searchInput, setSearchInput] = useState(DEFAULT_TEST_KEYWORD);
@@ -163,6 +175,7 @@ export default function App() {
 
   const refreshLocalLibrary = useCallback(async () => {
     try {
+      await seedDemoBooksIfNeeded();
       const [books, stats] = await Promise.all([
         listBooks(),
         getLibraryStorageStats(),
@@ -506,13 +519,29 @@ export default function App() {
   const pageTitle =
     activeTab === 'shelf'
       ? selectedLocalBook
-        ? `书籍详情 · ${selectedLocalBook.title}`
-        : '我的本地书架'
+        ? selectedLocalBook.title
+        : '我的书架'
       : activeTab === 'catalog'
-        ? '书源检索与书目发现'
+        ? '书源检索'
         : activeTab === 'clipper'
-          ? '自定义网页搜索'
-          : '网络连接诊断';
+          ? '自定义网页'
+          : '网络诊断';
+
+  if (
+    activeTab === 'shelf' &&
+    selectedLocalBook &&
+    shelfViewMode === 'reader' &&
+    selectedLocalBook.loadedChapterCount > 0
+  ) {
+    return (
+      <BookReaderView
+        book={selectedLocalBook}
+        onBack={() => setSelectedLocalBook(null)}
+        onOpenManage={() => setShelfViewMode('manage')}
+        onBookUpdated={handleBookImportedOrUpdated}
+      />
+    );
+  }
 
   return (
     <div className="min-h-screen bg-[#FAF8F4] text-[#1C1917] flex flex-col lg:flex-row">
@@ -574,26 +603,21 @@ export default function App() {
             <Link2 className="w-4 h-4 shrink-0" aria-hidden="true" />
             <span>自定义网页</span>
           </button>
+        </nav>
 
+        <div className="px-4 py-3 border-t border-[#E6E1D8]/70">
           <button
             type="button"
             onClick={() => setActiveTab('diagnostics')}
-            className={`w-full flex items-center gap-2.5 px-3.5 min-h-[42px] text-sm font-medium rounded-md transition-colors whitespace-nowrap ${
+            className={`inline-flex items-center gap-1.5 text-[11px] transition-colors ${
               activeTab === 'diagnostics'
-                ? 'bg-white text-[#1E3A5F] border border-[#E6E1D8]'
-                : 'text-[#57534E] hover:text-[#1C1917] hover:bg-[#EFECE6]/70'
+                ? 'text-[#1E3A5F] font-medium'
+                : 'text-[#A8A29E] hover:text-[#57534E]'
             }`}
           >
-            <Activity className="w-4 h-4 shrink-0" aria-hidden="true" />
+            <Activity className="w-3 h-3 shrink-0" aria-hidden="true" />
             <span>网络诊断</span>
           </button>
-        </nav>
-
-        <div className="p-5 border-t border-[#E6E1D8] space-y-1.5 text-xs text-[#78716C] leading-relaxed">
-          <p className="font-medium text-[#44403C]">已接入书源</p>
-          <p>
-            中文维基文库（公开域正文）、中国国家图书馆（公开书目与馆藏）、Open Library（国际书目与 ISBN）及本地 EPUB / TXT。数据仅保存在本机浏览器。
-          </p>
         </div>
       </aside>
 
@@ -627,6 +651,7 @@ export default function App() {
               <LocalBookDetailView
                 book={selectedLocalBook}
                 onBack={() => setSelectedLocalBook(null)}
+                onStartReading={() => setShelfViewMode('reader')}
                 onBookUpdated={handleBookImportedOrUpdated}
                 onBookDeleted={handleBookDeleted}
               />
@@ -635,7 +660,7 @@ export default function App() {
                 books={localBooks}
                 stats={storageStats}
                 loading={shelfLoading}
-                onSelectBook={(book) => setSelectedLocalBook(book)}
+                onSelectBook={openLocalBook}
                 onOpenImportModal={() => setImportModalOpen(true)}
                 onGoToCatalog={() => setActiveTab('catalog')}
               />
@@ -648,9 +673,7 @@ export default function App() {
                 aria-label="选择图书资源平台"
                 className="flex flex-wrap items-center justify-between gap-3 bg-white border border-[#E6E1D8] rounded-lg px-5 py-3.5"
               >
-                <div className="flex flex-wrap items-center gap-2 text-xs text-[#57534E]">
-                  <span className="font-medium text-[#1C1917]">检索方式：</span>
-                  <div className="inline-flex flex-wrap items-center gap-1.5">
+                <div className="flex flex-wrap items-center gap-1.5">
                     <button
                       type="button"
                       role="tab"
@@ -662,7 +685,7 @@ export default function App() {
                           : 'bg-[#F5F2EB] text-[#44403C] hover:bg-[#EAE5DA] hover:text-[#1C1917]'
                       }`}
                     >
-                      一键搜全本（推荐）
+                      一键搜全本
                     </button>
                     {availableSources.map((src) => (
                       <button
@@ -691,7 +714,7 @@ export default function App() {
                           : 'bg-[#F5F2EB] text-[#44403C] hover:bg-[#EAE5DA] hover:text-[#1C1917]'
                       }`}
                     >
-                      中国国家图书馆
+                      国家图书馆
                     </button>
                     <button
                       type="button"
@@ -704,45 +727,30 @@ export default function App() {
                           : 'bg-[#F5F2EB] text-[#44403C] hover:bg-[#EAE5DA] hover:text-[#1C1917]'
                       }`}
                     >
-                      国际开放书目（Open Library）
+                      Open Library
                     </button>
-                  </div>
                 </div>
-                <span className="text-xs text-[#78716C]">
-                  {activeSourceId === UNIFIED_SEARCH_SOURCE_ID
-                    ? '不区分平台 · 同时检索全部合法可读正文书源'
-                    : activeSourceId === NLC_PROVIDER_ID
-                      ? '独立国图书目 Provider · 公开馆藏与官方 SSO 指引'
-                      : activeSourceId === OPEN_LIBRARY_PROVIDER_ID
-                        ? '阶段 E 合规国际书目与 ISBN · 含 Z-Library 边界评估'
-                        : `${activeConnector.domain} · 公开域文本与章节解析`}
-                </span>
               </div>
 
               {activeSourceId === UNIFIED_SEARCH_SOURCE_ID ? (
                 <UnifiedReadableSearchWorkspace
                   localBooks={localBooks}
                   onSavedToShelf={handleBookImportedOrUpdated}
-                  onOpenLocalBook={(savedBook) => {
-                    setSelectedLocalBook(savedBook);
-                    setActiveTab('shelf');
+                  onOpenLocalBook={openLocalBook}
+                  onOpenInCustomBrowser={(url) => {
+                    setPendingBrowserRequest({ url, nonce: Date.now() });
+                    setActiveTab('clipper');
                   }}
                 />
               ) : activeSourceId === NLC_PROVIDER_ID ? (
                 <NlcSearchWorkspace
                   onSavedToShelf={handleBookImportedOrUpdated}
-                  onOpenLocalBook={(savedBook) => {
-                    setSelectedLocalBook(savedBook);
-                    setActiveTab('shelf');
-                  }}
+                  onOpenLocalBook={openLocalBook}
                 />
               ) : activeSourceId === OPEN_LIBRARY_PROVIDER_ID ? (
                 <OpenCatalogWorkspace
                   onSavedToShelf={handleBookImportedOrUpdated}
-                  onOpenLocalBook={(savedBook) => {
-                    setSelectedLocalBook(savedBook);
-                    setActiveTab('shelf');
-                  }}
+                  onOpenLocalBook={openLocalBook}
                 />
               ) : (
                 <>
@@ -790,23 +798,6 @@ export default function App() {
                     {searchLoading ? '检索中…' : '检索书籍'}
                   </button>
                 </form>
-
-                <div className="flex flex-wrap items-center gap-2 text-xs text-[#78716C]">
-                  <span>多结构测试示例：</span>
-                  {QUICK_KEYWORDS.map((word) => (
-                    <button
-                      key={word}
-                      type="button"
-                      onClick={() => {
-                        setSearchInput(word);
-                        void executeCatalogSearch(word, 0);
-                      }}
-                      className="px-2.5 py-1 text-xs font-medium text-[#44403C] bg-[#F5F2EB] hover:bg-[#EAE5DA] hover:text-[#1C1917] rounded transition-colors whitespace-nowrap"
-                    >
-                      {word}
-                    </button>
-                  ))}
-                </div>
               </section>
 
               {/* Two-column Search Results + Structured Book Parser Split */}
@@ -874,8 +865,7 @@ export default function App() {
                     onSavedToShelf={handleBookImportedOrUpdated}
                     onOpenLocalBook={(savedBook) => {
                       setMobileDetailOpen(false);
-                      setSelectedLocalBook(savedBook);
-                      setActiveTab('shelf');
+                      openLocalBook(savedBook);
                     }}
                   />
                 </div>
@@ -887,10 +877,8 @@ export default function App() {
             <CustomWebBrowserWorkspace
               existingBooks={localBooks}
               onSavedToShelf={handleBookImportedOrUpdated}
-              onOpenLocalBook={(savedBook) => {
-                setSelectedLocalBook(savedBook);
-                setActiveTab('shelf');
-              }}
+              onOpenLocalBook={openLocalBook}
+              externalUrlRequest={pendingBrowserRequest}
             />
           ) : (
             <>
@@ -965,15 +953,14 @@ export default function App() {
         onClose={() => setImportModalOpen(false)}
         onImported={(saved) => {
           handleBookImportedOrUpdated(saved);
-          setSelectedLocalBook(saved);
-          setActiveTab('shelf');
+          openLocalBook(saved);
         }}
       />
 
       {/* Mobile Compact Bottom Navigation */}
       <nav
         aria-label="移动端底部导航"
-        className="lg:hidden fixed bottom-0 inset-x-0 z-40 h-14 bg-white border-t border-[#E6E1D8] grid grid-cols-4"
+        className="lg:hidden fixed bottom-0 inset-x-0 z-40 h-14 bg-white border-t border-[#E6E1D8] grid grid-cols-3"
       >
         <button
           type="button"
@@ -1019,21 +1006,6 @@ export default function App() {
         >
           <Link2 className="w-4 h-4" aria-hidden="true" />
           <span>网页</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => {
-            setMobileDetailOpen(false);
-            setMobileDiagReaderOpen(false);
-            setActiveTab('diagnostics');
-          }}
-          className={`flex flex-col items-center justify-center gap-0.5 text-xs font-medium transition-colors ${
-            activeTab === 'diagnostics' ? 'text-[#1E3A5F]' : 'text-[#78716C]'
-          }`}
-        >
-          <Activity className="w-4 h-4" aria-hidden="true" />
-          <span>诊断</span>
         </button>
       </nav>
     </div>

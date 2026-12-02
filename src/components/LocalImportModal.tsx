@@ -232,7 +232,7 @@ export function LocalImportModal({
               导入本地电子书（EPUB / TXT）
             </h2>
             <p className="text-xs text-[#78716C]">
-              文件仅在浏览器本地解析并保存至 IndexedDB，不会上传到任何服务器。
+              文件仅在本机解析保存，不上传服务器。
             </p>
           </div>
           <button
@@ -505,7 +505,7 @@ export function LocalImportModal({
                   {saving && (
                     <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
                   )}
-                  <span>{saving ? '正在写入 IndexedDB…' : '保存到本地书架'}</span>
+                  <span>{saving ? '保存中…' : '保存到书架'}</span>
                 </button>
               </div>
             </form>

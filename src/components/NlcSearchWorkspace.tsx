@@ -47,8 +47,6 @@ interface NlcSearchWorkspaceProps {
   onOpenLocalBook: (book: LocalBookRecord) => void;
 }
 
-const NLC_QUICK_KEYWORDS = ['史记', '红楼梦', '论语', '资治通鉴'];
-
 function toNlcError(err: unknown, query = ''): NlcDetailedError {
   if (err instanceof NlcClientError) {
     return err.info;
@@ -247,18 +245,13 @@ export function NlcSearchWorkspace({
         aria-label="中国国家图书馆公开书目检索"
         className="bg-white border border-[#E6E1D8] rounded-lg p-5 space-y-4"
       >
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div className="space-y-1">
-            <div className="flex items-center gap-2 text-sm font-semibold text-[#1C1917]">
-              <Landmark className="w-4 h-4 text-[#1E3A5F] shrink-0" aria-hidden="true" />
-              <span>中国国家图书馆 · 公开书目与馆藏检索</span>
-            </div>
-            <p className="text-xs text-[#57534E]">
-              通过 Cloudflare Pages Functions 同源代理访问国家图书馆读者云门户（read.nlc.cn）公开书目；仅展示公开书目与馆藏元数据，不绕过登录或版权限制。
-            </p>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-2 text-sm font-semibold text-[#1C1917]">
+            <Landmark className="w-4 h-4 text-[#1E3A5F] shrink-0" aria-hidden="true" />
+            <span>中国国家图书馆</span>
           </div>
           <span className="text-xs font-mono text-[#78716C] shrink-0">
-            read.nlc.cn · 书目与馆藏
+            read.nlc.cn
           </span>
         </div>
 
@@ -334,24 +327,7 @@ export function NlcSearchWorkspace({
           </button>
         </form>
 
-        <div className="flex flex-wrap items-center justify-between gap-3 pt-1 border-t border-[#EFECE6] text-xs text-[#78716C]">
-          <div className="flex flex-wrap items-center gap-2">
-            <span>常用书目示例：</span>
-            {NLC_QUICK_KEYWORDS.map((word) => (
-              <button
-                key={word}
-                type="button"
-                onClick={() => {
-                  setSearchInput(word);
-                  void executeSearch(word, channel, 1);
-                }}
-                className="px-2.5 py-1 text-xs font-medium text-[#44403C] bg-[#F5F2EB] hover:bg-[#EAE5DA] hover:text-[#1C1917] rounded transition-colors whitespace-nowrap"
-              >
-                {word}
-              </button>
-            ))}
-          </div>
-
+        <div className="flex flex-wrap items-center justify-end gap-3 pt-1 border-t border-[#EFECE6] text-xs text-[#78716C]">
           {/* Explicit 3-tier access legend (zero-pill unboxed editorial text) */}
           <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[11px]">
             <span className="text-[#15803D]">可合法下载（公开域）</span>
@@ -816,11 +792,8 @@ export function NlcSearchWorkspace({
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div className="space-y-0.5">
                     <h4 className="text-xs font-semibold text-[#1C1917]">
-                      收藏书目到个人本地书架（IndexedDB）
+                      收藏到书架
                     </h4>
-                    <p className="text-xs text-[#78716C]">
-                      仅保存书名、作者、出版社、ISBN、馆藏与官方详情链接；不下载受限全文。
-                    </p>
                   </div>
 
                   {existingLocalBook ? (
