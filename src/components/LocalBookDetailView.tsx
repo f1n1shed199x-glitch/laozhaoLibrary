@@ -26,6 +26,7 @@ import {
 } from '../services/wikisourceClient';
 import { isSafeNlcUrl } from '../services/nlcClient';
 import { isSafeOpenLibraryUrl } from '../services/openLibraryClient';
+import { isSafeHttpUrl } from '../services/webClipperClient';
 import { ACCESS_POLICY_META } from '../sources/nlcProvider';
 import {
   deleteBook,
@@ -367,7 +368,8 @@ export function LocalBookDetailView({
     book.sourceUrl &&
     (isSafeWikisourceUrl(book.sourceUrl) ||
       isSafeNlcUrl(book.sourceUrl) ||
-      isSafeOpenLibraryUrl(book.sourceUrl))
+      isSafeOpenLibraryUrl(book.sourceUrl) ||
+      (book.sourceKind === 'web-clipper' && isSafeHttpUrl(book.sourceUrl)))
       ? book.sourceUrl
       : undefined;
 

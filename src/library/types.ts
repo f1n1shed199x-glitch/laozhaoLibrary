@@ -2,7 +2,12 @@ import type { BookSourceAccessPolicy } from '../sources/types';
 import type { ContentBlock } from '../types/wikisource';
 
 export type BookFormat = 'wikisource' | 'epub' | 'txt' | 'catalog';
-export type BookSourceKind = 'wikisource' | 'nlc' | 'openlibrary' | 'local-upload';
+export type BookSourceKind =
+  | 'wikisource'
+  | 'nlc'
+  | 'openlibrary'
+  | 'web-clipper'
+  | 'local-upload';
 
 export type LibrarySortBy =
   | 'importedAt_desc'
@@ -42,6 +47,8 @@ export interface LocalBookRecord {
   holdings?: string | null;
   callNumber?: string | null;
   classification?: string | null;
+  language?: string | null;
+  translators?: string[] | null;
   accessType?: BookSourceAccessPolicy | null;
   onlineReadUrl?: string | null;
   chapterCount: number;

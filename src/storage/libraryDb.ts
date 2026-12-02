@@ -232,7 +232,20 @@ export async function updateBookMetadata(
   patch: Partial<
     Pick<
       LocalBookRecord,
-      'title' | 'author' | 'authors' | 'category' | 'summary' | 'license' | 'dynasty'
+      | 'title'
+      | 'author'
+      | 'authors'
+      | 'category'
+      | 'summary'
+      | 'license'
+      | 'dynasty'
+      | 'publisher'
+      | 'publicationYear'
+      | 'isbn'
+      | 'holdings'
+      | 'sourceUrl'
+      | 'language'
+      | 'translators'
     >
   >,
 ): Promise<LocalBookRecord> {

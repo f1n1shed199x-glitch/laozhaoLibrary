@@ -4,6 +4,7 @@ import {
   BookMarked,
   BookOpen,
   FileUp,
+  Link2,
   Search,
 } from 'lucide-react';
 import { BookDetailWorkspace } from './components/BookDetailWorkspace';
@@ -15,6 +16,7 @@ import { NlcSearchWorkspace } from './components/NlcSearchWorkspace';
 import { OpenCatalogWorkspace } from './components/OpenCatalogWorkspace';
 import { PageContentViewer } from './components/PageContentViewer';
 import { SearchResultsList } from './components/SearchResultsList';
+import { WebClipperWorkspace } from './components/WebClipperWorkspace';
 import type {
   LibraryStorageStats,
   LocalBookRecord,
@@ -45,7 +47,7 @@ import type {
   WikisourceSearchResult,
 } from './types/wikisource';
 
-type ActiveTab = 'shelf' | 'catalog' | 'diagnostics';
+type ActiveTab = 'shelf' | 'catalog' | 'clipper' | 'diagnostics';
 
 const DEFAULT_TEST_KEYWORD = '红楼梦';
 const QUICK_KEYWORDS = ['红楼梦', '论语', '史记', '红楼梦考证'];
@@ -499,8 +501,10 @@ export default function App() {
         ? `书籍详情 · ${selectedLocalBook.title}`
         : '我的本地书架'
       : activeTab === 'catalog'
-        ? '书源检索与章节解析'
-        : '网络连接诊断';
+        ? '书源检索与书目发现'
+        : activeTab === 'clipper'
+          ? '通用网页书目采集器'
+          : '网络连接诊断';
 
   return (
     <div className="min-h-screen bg-[#FAF8F4] text-[#1C1917] flex flex-col lg:flex-row">
@@ -548,6 +552,19 @@ export default function App() {
           >
             <Search className="w-4 h-4 shrink-0" aria-hidden="true" />
             <span>书源检索</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setActiveTab('clipper')}
+            className={`w-full flex items-center gap-2.5 px-3.5 min-h-[42px] text-sm font-medium rounded-md transition-colors whitespace-nowrap ${
+              activeTab === 'clipper'
+                ? 'bg-white text-[#1E3A5F] border border-[#E6E1D8]'
+                : 'text-[#57534E] hover:text-[#1C1917] hover:bg-[#EFECE6]/70'
+            }`}
+          >
+            <Link2 className="w-4 h-4 shrink-0" aria-hidden="true" />
+            <span>网页采集</span>
           </button>
 
           <button
@@ -834,6 +851,15 @@ export default function App() {
                 </>
               )}
             </div>
+          ) : activeTab === 'clipper' ? (
+            <WebClipperWorkspace
+              existingBooks={localBooks}
+              onSavedToShelf={handleBookImportedOrUpdated}
+              onOpenLocalBook={(savedBook) => {
+                setSelectedLocalBook(savedBook);
+                setActiveTab('shelf');
+              }}
+            />
           ) : (
             <>
               <DiagnosticPanel
@@ -915,7 +941,7 @@ export default function App() {
       {/* Mobile Compact Bottom Navigation */}
       <nav
         aria-label="移动端底部导航"
-        className="lg:hidden fixed bottom-0 inset-x-0 z-40 h-14 bg-white border-t border-[#E6E1D8] grid grid-cols-3"
+        className="lg:hidden fixed bottom-0 inset-x-0 z-40 h-14 bg-white border-t border-[#E6E1D8] grid grid-cols-4"
       >
         <button
           type="button"
@@ -946,6 +972,21 @@ export default function App() {
         >
           <Search className="w-4 h-4" aria-hidden="true" />
           <span>书源</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => {
+            setMobileDetailOpen(false);
+            setMobileDiagReaderOpen(false);
+            setActiveTab('clipper');
+          }}
+          className={`flex flex-col items-center justify-center gap-0.5 text-xs font-medium transition-colors ${
+            activeTab === 'clipper' ? 'text-[#1E3A5F]' : 'text-[#78716C]'
+          }`}
+        >
+          <Link2 className="w-4 h-4" aria-hidden="true" />
+          <span>采集</span>
         </button>
 
         <button
